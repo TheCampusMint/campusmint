@@ -39,8 +39,8 @@ export async function GET(request: Request) {
         const { data: content, error: contentError } = await admin.from("social_content")
           .select("status").eq("id", media.content_id).maybeSingle();
         if (contentError) { retried += 1; continue; }
-        if (content?.status !== "expired") {
-          await admin.from("media_cleanup_jobs").delete().eq("id", job.id);
+        if (content?.status !== "expired" && content?.status !== "deleted") {
+          await admin.from("media_cleanup_jobs").delete().eq("id", job.id).is("content_id", null);
           continue;
         }
       }

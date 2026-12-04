@@ -2,7 +2,7 @@ import { decodeFeedCursor, encodeFeedCursor, type FeedPosition } from "@/lib/soc
 import { rankVisibleNormalMintzWithMetadata } from "@/lib/social/mintFeedRanking";
 import type { OrganizationMembership } from "@/types/organization";
 import { databasePrivacyField, projectFeedAuthor } from "@/lib/social/profileProjection";
-import { readJsonBody, readSmallFormData } from "@/lib/security/requestBody";
+import { readJsonBody, readJsonObject, readSmallFormData } from "@/lib/security/requestBody";
 import { NextResponse } from "next/server";
 
 import { configuredUniversityIds, universities, type UniversityId } from "@/data/universities";
@@ -937,5 +937,28 @@ export async function POST(request: Request) {
       return json<MintPublishResponse>({ ok: false, message: "This Mint was already submitted. Refresh the feed before retrying.", retryable: true }, 409);
     }
     return json<MintPublishResponse>({ ok: false, message: "We couldn't publish your Mint. Your draft is still here—try again.", retryable: true }, 500);
+  }
+}
+
+export async function DELETE(request: Request) {
+  if (!hasSupabasePublicConfig() || !hasSupabaseServerConfig()) {
+    return json({ ok: false, message: "Post deletion is temporarily unavailable." }, 503);
+  }
+  try {
+    const session = await createSupabaseServerClient();
+    const { data: { user }, error: authError } = await session.auth.getUser();
+    if (authError || !user) return json({ ok: false, message: "Sign in to delete your post." }, 401);
+    const body = await readJsonObject(request, 1024).catch(() => null);
+    if (!body || typeof body.postId !== "string" || !uuidPattern.test(body.postId) || Object.keys(body).length !== 1) {
+      return json({ ok: false, message: "Choose a valid post." }, 400);
+    }
+    const { data, error } = await createSupabaseAdminClient().rpc("delete_own_mint", {
+      p_actor: user.id, p_post: body.postId,
+    });
+    if (error) return json({ ok: false, message: "Couldn’t delete the post. Please try again." }, 503);
+    if (data !== true) return json({ ok: false, message: "This post is unavailable." }, 404);
+    return json({ ok: true, id: body.postId.toLowerCase() });
+  } catch {
+    return json({ ok: false, message: "Couldn’t delete the post. Please try again." }, 503);
   }
 }

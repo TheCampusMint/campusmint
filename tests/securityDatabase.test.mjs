@@ -525,3 +525,26 @@ test('privacy saves are server-only, atomic, account-owned and enforced by conte
  for(const role of ['anon','authenticated']) await assert.rejects(asRole(role,owner,`select public.update_profile_privacy('${owner}','{"accountType":"public"}')`),{code:'42501'});
  await patch(owner,{accountType:'public'});
 });
+test('Mint deletion is service-only, author-bound, hidden on read, and safe to retry', async () => {
+  const id = 'c1111111-1111-4111-8111-111111111111';
+  const ownedMedia = owner + '/delete-fixture.jpg';
+  const sharedMedia = owner + '/shared-fixture.jpg';
+  const foreignMedia = stranger + '/foreign-fixture.jpg';
+  const statement = actor => "select public.delete_own_mint('" + actor + "','" + id + "') as deleted";
+  await db.query("insert into public.social_content(id,kind,author_id,university_id,campus_network_id,content_type,caption) values ($1,'mint',$2,'tamu','bryan-college-station','image','Deletion fixture')", [id, owner]);
+  await db.query("insert into public.mints(content_id,privacy) values ($1,'public')", [id]);
+  await db.query("insert into public.content_media(content_id,media_type,storage_path,sort_order) values ($1,'image',$2,0),($1,'image',$3,1),($1,'image',$4,2),($5,'image',$3,9)", [id, ownedMedia, sharedMedia, foreignMedia, post]);
+  await db.query("insert into public.media_cleanup_jobs(bucket_id,storage_path,due_at) values ('mint-media',$1,now() + interval '1 day')", [ownedMedia]);
+
+  assert.equal((await asRole('service_role', null, statement(stranger))).rows[0].deleted, false);
+  await assert.rejects(asRole('authenticated', owner, statement(owner)), e => e.code === '42501');
+  await assert.rejects(asRole('anon', null, statement(owner)), e => e.code === '42501');
+  assert.equal((await asRole('service_role', null, statement(owner))).rows[0].deleted, true);
+  assert.equal((await asRole('service_role', null, statement(owner))).rows[0].deleted, true);
+  assert.equal((await asRole('service_role', null, statement(stranger))).rows[0].deleted, false);
+  assert.equal((await db.query("select status from public.social_content where id=$1", [id])).rows[0].status, 'deleted');
+  assert.deepEqual((await asRole('authenticated', owner, "select id from public.social_content where id='" + id + "'")).rows, []);
+  assert.deepEqual((await asRole('authenticated', stranger, "select id from public.social_content where id='" + id + "'")).rows, []);
+  assert.deepEqual((await db.query("select storage_path from public.media_cleanup_jobs where content_id=$1 and due_at<=now()", [id])).rows, [{storage_path: ownedMedia}]);
+  await db.query("delete from public.content_media where content_id=$1 and sort_order=9", [post]);
+});
