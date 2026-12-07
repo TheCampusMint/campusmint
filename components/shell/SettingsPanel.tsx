@@ -11,6 +11,7 @@ import {
 import { curatedTints } from "@/data/appearance";
 import { getUserRoleLabel } from "@/data/userRoles";
 import type { UniversityTheme } from "@/data/universities";
+import type { FeedPersonalizationState } from "@/hooks/useFeedPersonalization";
 import type { AppPreferencesState } from "@/hooks/useAppPreferences";
 import type { ProfilesState } from "@/hooks/useProfiles";
 import { useModalLayer } from "@/hooks/useModalLayer";
@@ -26,6 +27,7 @@ type SettingsPanelProps = {
   theme: UniversityTheme;
   profiles: ProfilesState;
   preferenceState: AppPreferencesState;
+  personalization: FeedPersonalizationState;
   onOpenProfile: () => void;
   onApplyCreator: () => void;
   onClose: () => void;
@@ -64,7 +66,7 @@ function visibilityOptions() {
   return profileVisibilityOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>);
 }
 
-export function SettingsPanel({ viewer, theme, profiles, preferenceState, onOpenProfile, onApplyCreator, onClose }: SettingsPanelProps) {
+export function SettingsPanel({ viewer, theme, profiles, preferenceState, personalization, onOpenProfile, onApplyCreator, onClose }: SettingsPanelProps) {
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>("appearance");
   const [closing, setClosing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -224,6 +226,19 @@ export function SettingsPanel({ viewer, theme, profiles, preferenceState, onOpen
     if (activeCategory === "privacy") return (
       <div>
         <h3 className="text-lg font-black text-slate-950">Privacy</h3>
+
+        {personalization.available && <div className="mt-5 rounded-2xl border border-[var(--app-border)] px-4">
+          <fieldset disabled={personalization.loading || personalization.saving}>
+            <ToggleRow label="Personalize featured picks" description="Use what you read and interact with in CampusMint for featured posts. Turn this off at any time." checked={personalization.enabled} onChange={enabled => { void personalization.update(enabled); }} />
+          </fieldset>
+          {personalization.error && <div className="flex flex-wrap items-center gap-2 pb-3 text-xs text-[var(--app-text-secondary)]">
+            <span role="status">{personalization.error}</span>
+            <button type="button" className="min-h-11 px-2 font-bold text-[var(--app-accent)]" onClick={() => {
+              if (personalization.retryChoice === null) void personalization.retry();
+              else void personalization.update(personalization.retryChoice);
+            }}>Retry</button>
+          </div>}
+        </div>}
 
         <fieldset disabled={savingPrivacy} className="mt-5 divide-y divide-slate-100 rounded-2xl px-4">
           <SelectRow label="Account" value={viewer.socialSettings.accountType} onChange={(value) => void savePrivacy(() => profiles.updateCurrentSocialSettings({ accountType: value as "public" | "private" }))}><option value="public">Public</option><option value="private">Private</option></SelectRow>

@@ -548,3 +548,30 @@ test('Mint deletion is service-only, author-bound, hidden on read, and safe to r
   assert.deepEqual((await db.query("select storage_path from public.media_cleanup_jobs where content_id=$1 and due_at<=now()", [id])).rows, [{storage_path: ownedMedia}]);
   await db.query("delete from public.content_media where content_id=$1 and sort_order=9", [post]);
 });
+
+test('featured personalization is off until affirmative consent, scoped, erasable and bounded', async () => {
+  const set = enable => asRole('service_role', null,
+    "select public.set_feed_personalization('" + stranger + "'," + enable + ")");
+  const signal = (topics, observed = 'now()') => asRole('service_role', null,
+    "select public.write_featured_preference('" + stranger + "','" + post + "','" + owner + "'," + topics + ",2," + observed + ")");
+  const read = async () => (await db.query("select topics,reason,weight from public.feed_preferences where user_id=$1 and mint_id=$2", [stranger, post])).rows;
+  await assert.rejects(asRole('authenticated', stranger, "select public.set_feed_personalization('" + stranger + "',true)"), {code:'42501'});
+  await assert.rejects(asRole('anon', null, 'select * from public.featured_mints'), {code:'42501'});
+  await signal("array['sports']");
+  assert.deepEqual(await read(), []);
+  await set(true);
+  await signal("array['sports']", "now() - interval '1 day'");
+  assert.deepEqual(await read(), []);
+  await signal("array['medical-diagnosis']");
+  assert.deepEqual(await read(), []);
+  await signal("array['sports']");
+  assert.deepEqual(await read(), [{topics:['sports'],reason:null,weight:2}]);
+  await set(false);
+  assert.deepEqual(await read(), []);
+  await signal("array['sports']");
+  assert.deepEqual(await read(), []);
+  await db.query("insert into public.feed_preferences(user_id,mint_id,author_id,topics,weight,reason) values ($1,$2,$3,'{}',3,'creator')", [stranger,post,owner]);
+  await set(false);
+  assert.deepEqual(await read(), [{topics:[],reason:'creator',weight:0}]);
+  await db.query("delete from public.feed_preferences where user_id=$1 and mint_id=$2", [stranger,post]);
+});

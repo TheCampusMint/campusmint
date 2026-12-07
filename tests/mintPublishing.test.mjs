@@ -12,6 +12,7 @@ import { publishMint } from "../lib/content/publishMint.ts";
 import * as cursors from "../lib/social/feedCursor.ts";
 import * as projection from "../lib/social/profileProjection.ts";
 import * as ranking from "../lib/social/mintFeedRanking.ts";
+import * as featured from "../lib/social/featuredPersonalization.ts";
 import * as polls from "../lib/content/polls.ts";
 
 const userId = "85a07f98-0a8e-41f9-825c-847c094f33da";
@@ -90,9 +91,12 @@ function routeHarness({ authenticated = true, verified = true, malformedStorage 
       const query = {
         select(columns = "") { selection = columns; return query; },
         eq(key, expected) { if(key.startsWith('content_comments.')) commentFilters.push(row=>row[key.split('.')[1]]===expected); else filters.push((row) => row[key] === expected); return query; },
-        not(key, operator, value) { assert.equal(key,'content_comments.author_id'); assert.equal(operator,'in');const excluded=value.slice(1,-1).split(',');commentFilters.push(row=>!excluded.includes(row.author_id));return query; },
+        not(key, operator, value) { if (operator === 'is') { filters.push(row => (row[key] ?? null) !== value); return query; } assert.equal(key,'content_comments.author_id'); assert.equal(operator,'in');const excluded=value.slice(1,-1).split(',');commentFilters.push(row=>!excluded.includes(row.author_id));return query; },
         is(key, expected) { filters.push((row) => (row[key] ?? null) === expected); return query; },
         in(key, expected) { filters.push((row) => expected.includes(row[key])); return query; },
+        lte(key, expected) { filters.push(row => row[key] <= expected); return query; },
+        gt(key, expected) { filters.push(row => row[key] > expected); return query; },
+        gte(key, expected) { filters.push(row => row[key] >= expected); return query; },
         order(key, options = {}) { orders.push([key, options.ascending !== false]); return query; }, limit(count) { maximum = count; return query; }, or(expression) {
           if(table === "social_content" && expression.startsWith("created_at.lt.")) {
             const match = /^created_at.lt.([^,]+),and\(created_at.eq.([^,]+),id.lt.([a-f0-9-]+)\)$/.exec(expression);
@@ -137,6 +141,7 @@ function routeHarness({ authenticated = true, verified = true, malformedStorage 
     "@/lib/social/feedCursor": cursors,
     "@/lib/social/profileProjection": projection,
     "@/lib/social/mintFeedRanking": ranking,
+    "@/lib/social/featuredPersonalization": featured,
     "@/lib/security/requestBody": requestBody,
     "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
     "@/data/universities": { configuredUniversityIds: ["tamu", "harvard"], universities: { tamu: { accessibleCampuses: ["tamu"] }, harvard: { accessibleCampuses: ["harvard"] } } },
@@ -423,4 +428,32 @@ test("empty private scan pages can advance without disclosing rows and every pag
  const visible=await (await app.getFeed(`?paged=1&author=${author}`)).json(); assert.equal(visible.mintz.length,100);
  app.rows.profile_blocks=[{blocker_id:author,blocked_id:userId}];
  const blocked=await (await app.getFeed(`?paged=1&author=${author}&cursor=${visible.nextCursor}`)).json(); assert.deepEqual(blocked.mintz,[]);
+});
+
+test("ranked feed labels only an approved visible match with affirmative consent", async () => {
+  const app = routeHarness();
+  const authorId = randomUUID();
+  const mintId = randomUUID();
+  const published = new Date();
+  app.rows.profile_identities.push({ ...app.rows.profile_identities[0], user_id: authorId });
+  app.rows.profiles.push({ ...app.rows.profiles[0], user_id: authorId, username: "featured", social_account_type: "public" });
+  app.rows.social_content = [{ id: mintId, author_id: authorId, university_id: "tamu", kind: "mint",
+    status: "active", caption: "A game on campus", organization_audience: "public", created_at: published.toISOString() }];
+  app.rows.mints = [{ content_id: mintId, privacy: "public", archived_at: null }];
+  app.rows.content_hashtags = [{ content_id: mintId, hashtag_normalized: "sports" }];
+  app.rows.featured_mints = [{ mint_id: mintId, starts_at: new Date(published - 60000).toISOString(), ends_at: new Date(+published + 60000).toISOString() }];
+  app.rows.feed_preferences = [{ user_id: userId, mint_id: mintId, author_id: authorId, topics: ["sports"], weight: 2, reason: null, updated_at: published.toISOString() }];
+  const feed = async () => {
+    const response = await app.getFeed("?ranked=1");
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  assert.deepEqual((await feed()).featuredMintIds, []);
+  app.rows.feed_personalization_consent = [{ user_id: userId, enabled: true }];
+  assert.deepEqual((await feed()).featuredMintIds, [mintId]);
+  app.rows.mints[0].privacy = "private";
+  assert.deepEqual((await feed()).featuredMintIds, []);
+  app.rows.mints[0].privacy = "public";
+  app.rows.feed_personalization_consent[0].enabled = false;
+  assert.deepEqual((await feed()).featuredMintIds, []);
 });

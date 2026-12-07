@@ -88,9 +88,8 @@ export function MintFeedList({
   const refreshHoldTimerRef = useRef<number | null>(null);
   const refreshArmedRef = useRef(false);
   const chromeHiddenRef = useRef(false);
-  const dwellStartsRef = useRef(new Map<string, number>());
-  const dwellVisibleRef = useRef(new Set<string>());
   const recordDwellRef = useRef(mintz.recordMeaningfulDwell);
+  const { collectPersonalizationDwell, canCapturePersonalizationDwell } = mintz;
 
   const [pullDistance, setPullDistance] =
     useState(0);
@@ -100,18 +99,19 @@ export function MintFeedList({
   });
 
   useEffect(() => {
-    if (readOnly || !surfaceActive || typeof IntersectionObserver === "undefined") return;
+    if (readOnly || !surfaceActive || !collectPersonalizationDwell || typeof IntersectionObserver === "undefined") return;
     const root = feedRef.current;
     if (!root) return;
-    const dwellStarts = dwellStartsRef.current;
-    const dwellVisible = dwellVisibleRef.current;
+    const dwellStarts = new Map<string, number>();
+    const dwellVisible = new Set<string>();
     const flush = (mintId: string) => {
       const started = dwellStarts.get(mintId);
       if (started === undefined) return;
       dwellStarts.delete(mintId);
-      recordDwellRef.current(mintId, performance.now() - started, surfaceActive);
+      if (canCapturePersonalizationDwell()) recordDwellRef.current(mintId, performance.now() - started, surfaceActive);
     };
     const observer = new IntersectionObserver((entries) => {
+      if (!canCapturePersonalizationDwell()) return;
       for (const entry of entries) {
         const mintId = (entry.target as HTMLElement).dataset.dwellMintId;
         if (!mintId) continue;
@@ -125,6 +125,7 @@ export function MintFeedList({
     }, { threshold: [0, 0.6, 1] });
     root.querySelectorAll<HTMLElement>("[data-dwell-mint-id]").forEach((element) => observer.observe(element));
     const visibilityChanged = () => {
+      if (!canCapturePersonalizationDwell()) { dwellStarts.clear(); return; }
       if (document.visibilityState === "hidden") {
         [...dwellStarts.keys()].forEach(flush);
       } else {
@@ -138,7 +139,7 @@ export function MintFeedList({
       [...dwellStarts.keys()].forEach(flush);
       dwellVisible.clear();
     };
-  }, [mints, surfaceActive, readOnly]);
+  }, [mints, surfaceActive, readOnly, collectPersonalizationDwell, canCapturePersonalizationDwell]);
 
   function clearRefreshHoldTimer() {
     if (refreshHoldTimerRef.current === null) return;
@@ -441,11 +442,12 @@ export function MintFeedList({
 
             return (
               <Fragment key={item.id}>
+              {mintz.featuredMintIds.includes(item.id) && <p className="px-2 pb-2 pt-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--app-accent)]">Featured for you</p>}
               {item.id === firstPinnedId && <p className="px-2 pb-2 pt-1 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Pinned</p>}
               {generation?.refreshed && item.id === firstOldId && <div className="py-5 text-center"><div aria-label="You're all caught up" className="text-sm font-black text-slate-700"><span aria-hidden="true">✓</span><span className="ml-2">You&apos;re all caught up</span></div><p className="mt-4 px-2 text-left text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Old posts</p></div>}
               <div
                 className="flex snap-start snap-always items-start"
-                data-dwell-mint-id={item.id}
+                data-dwell-mint-id={collectPersonalizationDwell ? item.id : undefined}
                 style={{
                   scrollSnapStop: "always",
                 }}

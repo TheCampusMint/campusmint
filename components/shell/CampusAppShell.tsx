@@ -37,6 +37,8 @@ import {
   migrateStoredPrimarySection,
   secondaryNavigation,
   } from "@/components/shell/navigation";
+import { useFeedPersonalization } from "@/hooks/useFeedPersonalization";
+import { FeedPersonalizationPrompt } from "@/components/mintz/FeedPersonalizationPrompt";
 import { SettingsPanel } from "@/components/shell/SettingsPanel";
 import { TopUtilityBar } from "@/components/shell/TopUtilityBar";
 import { DeveloperUniversitySwitcher } from "@/components/university/DeveloperUniversitySwitcher";
@@ -253,7 +255,8 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
   const clearAuthenticatedProfile = profiles.clearAuthenticatedUser;
   const hydrateAuthenticatedProfile = profiles.hydrateAuthenticatedUser;
   const marketplace = useMarketplace(currentUserId);
-  const mintz = useMintz(currentUserId, developerUniversityOverride);
+  const personalization = useFeedPersonalization(sessionStatus === "student" && !onboardingOpen ? currentUserId : "");
+  const mintz = useMintz(currentUserId, developerUniversityOverride, personalization.enabled, personalization.canCapture);
   const directMint = useDirectMint(currentUserId);
   const eventMoments = useEventMoments();
   const campusEventState = useCampusEvents(developerUniversityOverride, currentUserId);
@@ -1605,6 +1608,7 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
           onFeedChromeChange={setMintHeaderHidden}
           onRefresh={refreshMintFeed}
           surfaceActive={!specialSection}
+          personalization={personalization}
         />
       );
     }
@@ -1886,6 +1890,8 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
         }
       />
 
+      {!campusPreviewActive && !settingsOpen && !searchOpen && <FeedPersonalizationPrompt personalization={personalization} />}
+
       {campusPreviewActive && campusPreviewNotice && <div role="status" className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 text-sm text-[var(--app-text-secondary)]"><span>{campusPreviewNotice}</span><button type="button" onClick={() => changeUniversity(null)} className="shrink-0 rounded-full px-2 py-1 font-bold text-[var(--app-accent)]">Use my campus</button></div>}
 
       {searchOpen && (
@@ -2038,6 +2044,7 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
           theme={theme}
           profiles={profiles}
           preferenceState={preferenceState}
+          personalization={personalization}
           onOpenProfile={() => openProfile(viewer.account.id)}
           onApplyCreator={() => setCreatorApplicationOpen(true)}
           onClose={() => setSettingsOpen(false)}

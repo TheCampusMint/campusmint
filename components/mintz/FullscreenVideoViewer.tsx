@@ -167,6 +167,7 @@ export function FullscreenVideoViewer({
   const [commentsOrigin, setCommentsOrigin] = useState<FloatingSurfaceOrigin | null>(null);
   const activeDwellRef = useRef<{ mintId: string; startedAt: number } | null>(null);
   const recordDwellRef = useRef(mintz.recordMeaningfulDwell);
+  const { collectPersonalizationDwell, canCapturePersonalizationDwell } = mintz;
 
   useEffect(() => {
     recordDwellRef.current = mintz.recordMeaningfulDwell;
@@ -174,24 +175,24 @@ export function FullscreenVideoViewer({
 
   useEffect(() => {
     const entry = selectedEntry;
-    if (readOnly || !entry || suspended || document.visibilityState !== "visible") return;
+    if (readOnly || !entry || suspended || !collectPersonalizationDwell || !canCapturePersonalizationDwell() || document.visibilityState !== "visible") return;
     activeDwellRef.current = { mintId: entry.mint.id, startedAt: performance.now() };
     const flush = () => {
       const active = activeDwellRef.current;
       if (!active) return;
       activeDwellRef.current = null;
-      recordDwellRef.current(active.mintId, performance.now() - active.startedAt, !suspended);
+      if (canCapturePersonalizationDwell()) recordDwellRef.current(active.mintId, performance.now() - active.startedAt, !suspended);
     };
     const visibilityChanged = () => {
       if (document.visibilityState === "hidden") flush();
-      else activeDwellRef.current = { mintId: entry.mint.id, startedAt: performance.now() };
+      else if (canCapturePersonalizationDwell()) activeDwellRef.current = { mintId: entry.mint.id, startedAt: performance.now() };
     };
     document.addEventListener("visibilitychange", visibilityChanged);
     return () => {
       document.removeEventListener("visibilitychange", visibilityChanged);
       flush();
     };
-  }, [selectedEntry, suspended, readOnly]);
+  }, [selectedEntry, suspended, readOnly, collectPersonalizationDwell, canCapturePersonalizationDwell]);
 
   useEffect(() => () => {
     if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);

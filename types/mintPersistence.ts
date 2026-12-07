@@ -24,6 +24,7 @@ export type MintFeedResponse =
       mintz: Mint[];
       authors: PersistedMintAuthor[];
       nextCursor?: string | null;
+      featuredMintIds?: string[];
     }
   | {
       ok: false;

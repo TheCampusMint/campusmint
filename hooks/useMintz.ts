@@ -93,7 +93,13 @@ function readLegacyDrafts(userId: string) {
   try { return readMintDrafts(window.localStorage, userId); } catch { return []; }
 }
 
-export function useMintz(currentUserId: string, previewUniversityId: UniversityId | null = null) {
+export function useMintz(
+  currentUserId: string,
+  previewUniversityId: UniversityId | null = null,
+  personalizationEnabled = false,
+  canCaptureDwell: () => boolean = () => false,
+) {
+  const dwellEnabled = personalizationEnabled && !previewUniversityId;
   const readScope = campusReadScope(currentUserId, previewUniversityId);
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   const [refreshGeneration, setRefreshGeneration] = useState(0);
@@ -102,6 +108,8 @@ export function useMintz(currentUserId: string, previewUniversityId: UniversityI
     FIXTURES_ENABLED ? createDevelopmentMintz(currentTime) : [],
   );
   const [rawPersistedAuthors, setPersistedAuthors] = useState<CampusMintUser[]>([]);
+  const [featuredPage, setFeaturedPage] = useState<{ scope: string; ids: string[] }>({ scope: "", ids: [] });
+  const featuredMintIds = dwellEnabled && featuredPage.scope === readScope ? featuredPage.ids : [];
   const [feedOwnerId, setFeedOwnerId] = useState(readScope);
   const [persistenceStatus, setPersistenceStatus] = useState<{ userId: string; error: string | null; loading: boolean }>({ userId: readScope, error: null, loading: false });
   const persistenceError = accountScopedValue(persistenceStatus.userId, readScope, persistenceStatus.error, null);
@@ -130,8 +138,16 @@ export function useMintz(currentUserId: string, previewUniversityId: UniversityI
   const [commentReposts, setCommentReposts] = useState<SocialCommentRepost[]>([]);
   const [hiddenCommentIds, setHiddenCommentIds] = useState<string[]>([]);
   const [pins, setPins] = useState<MintPin[]>([]);
-  const [dwellRecords, setDwellRecords] = useState<MintDwellRecord[]>([]);
-  const [feedStateHydrated, setFeedStateHydrated] = useState(false);
+  const [dwellState, setDwellState] = useState<{ owner: string; records: MintDwellRecord[] }>({ owner: "", records: [] });
+  const personalDwellRecords = dwellEnabled && dwellState.owner === currentUserId ? dwellState.records : [];
+  useLayoutEffect(() => {
+    if (!dwellEnabled) {
+      // Immediately retire memory-only dwell when consent is lost, including pending revocations.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDwellState(current => current.records.length ? { owner: "", records: [] } : current);
+    }
+  }, [dwellEnabled, currentUserId]);
+  const [feedStateHydrated, setFeedStateHydrated] = useState("");
   const [shares, setShares] = useState<MintShare[]>([]);
   const [reports, setReports] = useState<ContentReport[]>([]);
   const [pendingNotifications, setPendingNotifications] = useState<PendingContentNotification[]>([]);
@@ -222,21 +238,33 @@ export function useMintz(currentUserId: string, previewUniversityId: UniversityI
         // Local storage is the client-only hydration boundary for this prototype.
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setPins(migratedPins);
-        setDwellRecords(Array.isArray(parsed.dwellRecords) ? parsed.dwellRecords : []);
+        if ("dwellRecords" in parsed) {
+          const { dwellRecords: discarded, ...rest } = parsed;
+          void discarded; // Do not rehabilitate any dwell collected before consent existed.
+          window.localStorage.setItem(feedStorageKey(currentUserId), JSON.stringify(rest));
+        }
       } else if (FIXTURES_ENABLED && currentUserId === "current-demo-student") {
         setPins([{ id: "development-pin-maya", mintId: "dev-mint-maya-campus", userId: currentUserId, pinnedAt: "2026-09-09T18:00:00.000Z" }]);
-      }
+      } else setPins([]);
     } catch {
       // Invalid local feed state is ignored without clearing unrelated storage.
+      setPins([]);
     } finally {
-      setFeedStateHydrated(true);
+      setFeedStateHydrated(currentUserId);
     }
   }, [currentUserId]);
 
   useEffect(() => {
-    if (!feedStateHydrated) return;
-    window.localStorage.setItem(feedStorageKey(currentUserId), JSON.stringify({ version: 1, pins, dwellRecords }));
-  }, [currentUserId, dwellRecords, feedStateHydrated, pins]);
+    if (feedStateHydrated !== currentUserId) return;
+    try {
+      const key = feedStorageKey(currentUserId);
+      const raw = window.localStorage.getItem(key);
+      const existing = raw ? JSON.parse(raw) : {};
+      const { dwellRecords: discarded, ...rest } = existing && typeof existing === "object" && !Array.isArray(existing) ? existing : {};
+      void discarded;
+      window.localStorage.setItem(key, JSON.stringify({ ...rest, version: 1, pins }));
+    } catch {}
+  }, [currentUserId, feedStateHydrated, pins]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setCurrentTime(Date.now()), 60_000);
@@ -261,13 +289,21 @@ export function useMintz(currentUserId: string, previewUniversityId: UniversityI
         return [...result.mintz, ...current.filter((mint) => !previewUniversityId && mint.isDevelopment && !persistedIds.has(mint.id))];
       });
       setPersistedAuthors(result.authors);
+      const featuredIds = (result as typeof result & { featuredMintIds?: unknown }).featuredMintIds;
+      const visibleIds = new Set(result.mintz.map(mint => mint.id));
+      setFeaturedPage({
+        scope: readScope,
+        ids: dwellEnabled && canCaptureDwell() && Array.isArray(featuredIds)
+          ? featuredIds.filter((id): id is string => typeof id === "string" && visibleIds.has(id))
+          : [],
+      });
       setFeedOwnerId(readScope);
       setFeedRevision((revision) => revision + 1);
       setPersistenceStatus({ userId: readScope, loading: false, error: null });
     } catch (error) {
       if (request.isCurrent()) setPersistenceStatus({ userId: readScope, loading: false, error: error instanceof Error ? error.message : "Mintz are temporarily unavailable." });
     }
-  }, [currentUserId, readScope, previewUniversityId]);
+  }, [currentUserId, readScope, previewUniversityId, dwellEnabled, canCaptureDwell]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadPersistedMintz(); }, 0);
@@ -615,12 +651,15 @@ export function useMintz(currentUserId: string, previewUniversityId: UniversityI
   }
 
   function recordMeaningfulDwell(mintId: string, elapsedMs: number, activeSurface = true) {
+    if (!dwellEnabled || !canCaptureDwell()) return;
     const now = new Date().toISOString();
-    setDwellRecords((current) => {
+    setDwellState((state) => {
+      if (!canCaptureDwell()) return state;
+      const current = state.owner === currentUserId ? state.records : [];
       const existing = current.find((item) => item.mintId === mintId && item.userId === currentUserId) ?? null;
       const next = accumulateMeaningfulDwell(existing, { mintId, userId: currentUserId, elapsedMs, meaningfulVisible: true, documentVisible: document.visibilityState === "visible", activeSurface, now });
-      if (!next) return current;
-      return [...current.filter((item) => !(item.mintId === mintId && item.userId === currentUserId)), next];
+      if (!next) return state;
+      return { owner: currentUserId, records: [...current.filter((item) => !(item.mintId === mintId && item.userId === currentUserId)), next] };
     });
   }
 
@@ -698,8 +737,11 @@ export function useMintz(currentUserId: string, previewUniversityId: UniversityI
     commentLikes,
     commentReposts,
     hiddenCommentIds,
-    pins,
-    dwellRecords,
+    pins: feedStateHydrated === currentUserId ? pins : [],
+    dwellRecords: personalDwellRecords,
+    collectPersonalizationDwell: dwellEnabled,
+    canCapturePersonalizationDwell: canCaptureDwell,
+    featuredMintIds,
     refreshGeneration,
     feedRevision,
     shares,

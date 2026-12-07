@@ -3,12 +3,13 @@ import {NextResponse} from "next/server";
 import {createSupabaseServerClient,createSupabaseAdminClient} from "@/lib/supabase/server";
 import {canRecordPreference} from "@/lib/social/preferencePermissions";
 import {interestTopics} from "@/lib/social/feedPreferences";
+import {featuredTopics} from "@/lib/social/featuredPersonalization";
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private, no-store"}});
 async function session() { const auth=await createSupabaseServerClient();return (await auth.auth.getUser()).data.user; }
 export async function GET() {
   try {
     const user=await session();if(!user)return json({message:"Sign in."},401);
-    const result=await createSupabaseAdminClient().from("feed_preferences").select("mint_id,author_id,topics,weight,reason,updated_at").eq("user_id",user.id).order("updated_at",{ascending:false}).limit(500);
+    const result=await createSupabaseAdminClient().from("feed_preferences").select("mint_id,author_id,topics,weight,reason,updated_at").eq("user_id",user.id).not("reason","is",null).order("updated_at",{ascending:false}).limit(500);
     if(result.error)throw result.error;
     return json({signals:(result.data ?? []).map(r=>({mintId:r.mint_id,authorId:r.author_id,topics:r.topics,weight:r.weight,reason:r.reason,updatedAt:r.updated_at}))});
   } catch{return json({message:"Preferences couldn’t sync."},503);}
@@ -20,12 +21,18 @@ export async function POST(request:Request) {
     const body=await readJsonObject(request);
     if(!Array.isArray(body.signals)||body.signals.length>50)return json({message:"Invalid preferences."},400);
     const admin=createSupabaseAdminClient();
-    const incoming=body.signals as {mintId:string;weight:number;reason:string|null;updatedAt:string}[];
-    if(incoming.some(s=>!s || typeof s.mintId!=="string" || !/^[0-9a-f-]{36}$/i.test(s.mintId) || !Number.isFinite(s.weight) || s.weight<0 || s.weight>4 || typeof s.updatedAt!=="string" || !Number.isFinite(Date.parse(s.updatedAt)) || (s.reason!==null && !["creator","content","relevance"].includes(s.reason)))) return json({message:"Invalid preferences."},400);
+    const signals=body.signals as {mintId:string;weight:number;reason:string|null;updatedAt:string}[];
+    if(signals.some(s=>!s || typeof s.mintId!=="string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s.mintId) || !Number.isFinite(s.weight) || s.weight<0 || s.weight>4 || typeof s.updatedAt!=="string" || !Number.isFinite(Date.parse(s.updatedAt)) || (s.reason!==null && !["creator","content","relevance"].includes(s.reason)))) return json({message:"Invalid preferences."},400);
+    const wantsLearning = signals.some(signal => signal.reason === null && signal.weight > 0);
+    const consent = wantsLearning ? await admin.from("feed_personalization_consent")
+      .select("enabled,decided_at").eq("user_id", user.id).maybeSingle() : null;
+    const decision = consent?.error ? null : consent?.data;
+    const cutoff = decision?.enabled ? Math.max(Date.parse(decision.decided_at), Date.now()-30*86_400_000) : Number.POSITIVE_INFINITY;
+    const incoming = signals.filter(signal => signal.reason !== null || (signal.weight > 0 && Date.parse(signal.updatedAt) >= cutoff));
     const ids=incoming.map(s=>s.mintId);
     if(!ids.length)return json({ok:true});
-    const [content,tags,previous]=await Promise.all([admin.from("social_content").select("id,author_id,caption,status,expires_at,organization_audience,organization_id,university_id").eq("kind","mint").in("id",ids),admin.from("content_hashtags").select("content_id,hashtag_normalized").in("content_id",ids),admin.from("feed_preferences").select("mint_id,reason,weight,updated_at").eq("user_id",user.id).in("mint_id",ids)]);
-    if(content.error||tags.error||previous.error)throw new Error("Read failed");
+    const [content,tags]=await Promise.all([admin.from("social_content").select("id,author_id,caption,status,expires_at,organization_audience,organization_id,university_id").eq("kind","mint").in("id",ids),admin.from("content_hashtags").select("content_id,hashtag_normalized").in("content_id",ids)]);
+    if(content.error||tags.error)throw new Error("Read failed");
     const [mints,authors,identity,blocks,follows,friends,memberships]=await Promise.all([
       admin.from("mints").select("content_id,privacy,archived_at").in("content_id",ids),
       admin.from("profiles").select("user_id,social_account_type").in("user_id",[...new Set((content.data ?? []).map(m=>m.author_id))]),
@@ -43,15 +50,28 @@ export async function POST(request:Request) {
       const post=mints.data?.find(p=>p.content_id===m.id);const author=authors.data?.find(p=>p.user_id===m.author_id);
       return post && author && canRecordPreference({status:m.status,privacy:post.privacy,archivedAt:post.archived_at,expiresAt:m.expires_at,organizationAudience:m.organization_audience,organizationId:m.organization_id,authorId:m.author_id,viewerId:user.id,authorAccountType:author.social_account_type,authorCampus:m.university_id,viewerCampus:identity.data?.university_id ?? null,connected:connected.has(m.author_id),blocked:blocked.has(m.author_id),member:member.has(m.organization_id)});
     });
-    const rows=allowed.map(mint=>{
-      const signal=incoming.find(s=>s.mintId===mint.id)!;const old=previous.data?.find(s=>s.mint_id===mint.id);
-      return {user_id:user.id,mint_id:mint.id,author_id:mint.author_id,topics:interestTopics({caption:mint.caption ?? "",hashtags:(tags.data ?? []).filter(t=>t.content_id===mint.id).map(t=>t.hashtag_normalized)}),weight:Math.max(signal.weight,old?.weight ?? 0),reason:signal.reason ?? old?.reason ?? null,updated_at:new Date(Math.max(Math.min(Date.parse(signal.updatedAt),Date.now()),old?.updated_at ? Date.parse(old.updated_at) : 0)).toISOString()};
-    });
-    // Feedback changes only the requesting account's recommendations; response
-    // never confirms a post's existence or reveals its contents.
-    for(const row of rows) {
-      const write=await admin.from("feed_preferences").upsert(row,{onConflict:"user_id,mint_id",ignoreDuplicates:!row.reason});if(write.error)throw write.error;
-      if(!row.reason){const update=await admin.from("feed_preferences").update({weight:row.weight,updated_at:row.updated_at}).eq("user_id",user.id).eq("mint_id",row.mint_id).is("reason",null).lte("weight",row.weight);if(update.error)throw update.error;}
+    // Only hashtags that map to a short, non-sensitive allowlist can be
+    // learned passively. Deliberate negative feedback remains a separate action.
+    for (const mint of allowed) {
+      const signal = incoming.find(s => s.mintId === mint.id);
+      if (!signal) continue;
+      const tagsForPost = (tags.data ?? []).filter(t => t.content_id === mint.id).map(t => t.hashtag_normalized);
+      const when = new Date(Math.min(Date.parse(signal.updatedAt), Date.now())).toISOString();
+      if (signal.reason !== null) {
+        const write = await admin.from("feed_preferences").upsert({
+          user_id: user.id, mint_id: mint.id, author_id: mint.author_id, reason: signal.reason, weight: 0,
+          topics: interestTopics({caption: mint.caption ?? "", hashtags: tagsForPost}), updated_at: when,
+        }, {onConflict: "user_id,mint_id"});
+        if (write.error) throw write.error;
+      } else {
+        const topics = featuredTopics(tagsForPost);
+        if (topics.length === 0 || mint.author_id === user.id) continue;
+        const write = await admin.rpc("write_featured_preference", {
+          p_actor: user.id, p_mint: mint.id, p_author: mint.author_id,
+          p_topics: topics, p_weight: signal.weight, p_observed: when,
+        });
+        if (write.error) throw write.error;
+      }
     }
     return json({ok:true});
   } catch{return json({message:"Preferences couldn’t sync."},503);}

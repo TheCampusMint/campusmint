@@ -3,7 +3,8 @@
 import { useCallback, useMemo, useState } from "react";
 
 import { useFeedPreferences } from "@/hooks/useFeedPreferences";
-import { learnFeedSignals, preferenceScore } from "@/lib/social/feedPreferences";
+import { learnFeedSignals } from "@/lib/social/feedPreferences";
+import type { FeedPersonalizationState } from "@/hooks/useFeedPersonalization";
 import { FullscreenVideoViewer } from "@/components/mintz/FullscreenVideoViewer";
 import { MintFeedList } from "@/components/mintz/MintFeedList";
 import { developmentOrganizations } from "@/data/organizations";
@@ -45,6 +46,7 @@ type CampusMintFeedProps = {
   reducedMotion?: boolean;
   autoplayVideo?: boolean;
   surfaceActive?: boolean;
+  personalization: FeedPersonalizationState;
 };
 
 export function CampusMintFeed({
@@ -65,6 +67,7 @@ export function CampusMintFeed({
   reducedMotion,
   autoplayVideo,
   surfaceActive = true,
+  personalization,
 }: CampusMintFeedProps) {
   const [notice, setNotice] =
     useState<string | null>(null);
@@ -75,9 +78,21 @@ export function CampusMintFeed({
   // the hood, but there is no separate Story UI.
   void onCreateStory;
   const allMintz = mintz.mintz;
-  const learned = useMemo(() => learnFeedSignals(allMintz,viewer.account.id,mintz.dwellRecords,mintz.privateAppreciations,mintz.publicEndorsements), [allMintz,viewer.account.id,mintz.dwellRecords,mintz.privateAppreciations,mintz.publicEndorsements]);
-  const preferences = useFeedPreferences(viewer.account.id,learned);
-  const rankingBoosts = Object.fromEntries(allMintz.map(m => [m.id,preferenceScore(m,preferences.signals,mintz.currentTime) + Math.min(120,Math.log2(1+Math.max(0,m.viewCount ?? 0))*10)]));
+  const { observedSince } = personalization;
+  const learned = useMemo(() => {
+    if (!mintz.collectPersonalizationDwell || !observedSince) return [];
+    // Only post-consent signals go to featured recommendations.
+    return learnFeedSignals(
+      // Topic derivation belongs on the server; do not infer topics from captions in the browser.
+      allMintz.map(mint => ({ ...mint, caption: "", hashtags: [] })),
+      viewer.account.id,
+      mintz.dwellRecords,
+      mintz.privateAppreciations.filter(item => item.createdAt >= observedSince),
+      mintz.publicEndorsements.filter(item => item.createdAt >= observedSince),
+    );
+  }, [allMintz, viewer.account.id, observedSince, mintz.collectPersonalizationDwell,
+    mintz.dwellRecords, mintz.privateAppreciations, mintz.publicEndorsements]);
+  const preferences = useFeedPreferences(viewer.account.id, learned, personalization);
   const feedUsers = useMemo(() => {
     const byId = new Map(
       [...profiles.users, ...mintz.persistedAuthors].map((user) => [user.account.id, user]),
@@ -139,13 +154,12 @@ export function CampusMintFeed({
     cursor: { feedScope, refreshGeneration: mintz.refreshGeneration, feedRevision: mintz.feedRevision },
     generation: createFeedGeneration({
       eligibleMintz: visibleMintz,
-      networkBoosts: rankingBoosts,
       previousEligibleMintIds: null,
       pins: mintz.pins,
       viewerId: viewer.account.id,
-      dwell: mintz.dwellRecords,
-      privateAppreciations: mintz.privateAppreciations,
-      publicEndorsements: mintz.publicEndorsements,
+      dwell: [],
+      privateAppreciations: [],
+      publicEndorsements: [],
       generationId: 0,
       now: new Date(mintz.currentTime).toISOString(),
     }),
@@ -153,12 +167,11 @@ export function CampusMintFeed({
   const nextGenerationState = advanceFeedGeneration(generationState,
     { feedScope, refreshGeneration: mintz.refreshGeneration, feedRevision: mintz.feedRevision }, {
       eligibleMintz: visibleMintz,
-      networkBoosts: rankingBoosts,
       pins: mintz.pins,
       viewerId: viewer.account.id,
-      dwell: mintz.dwellRecords,
-      privateAppreciations: mintz.privateAppreciations,
-      publicEndorsements: mintz.publicEndorsements,
+      dwell: [],
+      privateAppreciations: [],
+      publicEndorsements: [],
       now: new Date().toISOString(),
     });
   if (nextGenerationState !== generationState) setGenerationState(nextGenerationState);

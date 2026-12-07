@@ -1,4 +1,5 @@
 import { decodeFeedCursor, encodeFeedCursor, type FeedPosition } from "@/lib/social/feedCursor";
+import { pickFeatured } from "@/lib/social/featuredPersonalization";
 import { rankVisibleNormalMintzWithMetadata } from "@/lib/social/mintFeedRanking";
 import type { OrganizationMembership } from "@/types/organization";
 import { databasePrivacyField, projectFeedAuthor } from "@/lib/social/profileProjection";
@@ -320,7 +321,7 @@ async function loadMintFeed(
   previewUniversityId: UniversityId | null = null,
   ranked = false,
   page: { author: string | null; before: FeedPosition | null; scope: string } | null = null,
-): Promise<{ mintz: Mint[]; authors: CampusMintUser[]; nextCursor?: string | null }> {
+): Promise<{ mintz: Mint[]; authors: CampusMintUser[]; nextCursor?: string | null; featuredMintIds?: string[] }> {
   const { data: viewerIdentity, error: viewerError } = await admin.from("profile_identities")
     .select("user_id,university_id,verified_student")
     .eq("user_id", viewerId)
@@ -527,7 +528,7 @@ async function loadMintFeed(
   if (ranked) {
     const viewer = authorById.get(viewerId);
     if (!viewer) throw new Error("Viewer profile unavailable.");
-    const preferences = await admin.from("feed_preferences").select("mint_id,author_id,topics,weight,reason,updated_at").eq("user_id",viewerId).order("updated_at",{ascending:false}).limit(500);
+    const preferences = await admin.from("feed_preferences").select("mint_id,author_id,topics,weight,reason,updated_at").eq("user_id",viewerId).not("reason","is",null).order("updated_at",{ascending:false}).limit(500);
     if (preferences.error) throw preferences.error;
     const rankedMintz = rankVisibleNormalMintzWithMetadata(mintz, {
       viewer, users: authors, blocks: [], currentTime: Date.now(),
@@ -537,7 +538,42 @@ async function loadMintFeed(
       preferences: (preferences.data ?? []).map(row => ({ mintId: row.mint_id, authorId: row.author_id, topics: row.topics, weight: row.weight, reason: row.reason, updatedAt: row.updated_at })),
       explorationSeed: `${viewerId}:${Math.floor(Date.now()/3600000)}`,
     }).map(item => item.mint);
-    return { mintz: rankedMintz, authors, ...pagination };
+    // Feature at most one approved, already-visible public campus post. No
+    // forced promotions or extra data access, and a personalization failure
+    // must not interrupt the regular feed.
+    let featuredMintIds: string[] = [];
+    if (onlyContentId === null && !previewUniversityId && !page?.before) {
+      try {
+        const consent = await admin.from("feed_personalization_consent")
+          .select("enabled").eq("user_id", viewerId).maybeSingle();
+        if (!consent.error && consent.data?.enabled === true) {
+          const now = Date.now();
+          const candidates = rankedMintz.filter(mint =>
+            mint.privacy === "public" && mint.authorId !== viewerId &&
+            mint.organizationAudience !== "members" && mint.hashtags.length > 0 &&
+            contentRows?.some(row => row.id === mint.id && row.university_id === viewerIdentity.university_id));
+          if (candidates.length > 0) {
+            const [approved, signals] = await Promise.all([
+              admin.from("featured_mints").select("mint_id").in("mint_id", candidates.map(mint => mint.id))
+                .lte("starts_at", new Date(now).toISOString()).gt("ends_at", new Date(now).toISOString()),
+              admin.from("feed_preferences").select("topics,weight,updated_at").eq("user_id", viewerId).is("reason", null)
+                .gte("updated_at", new Date(now - 30 * 86_400_000).toISOString())
+                .order("updated_at", {ascending:false}).limit(100),
+            ]);
+            if (!approved.error && !signals.error) {
+              const feature = pickFeatured(candidates, new Set((approved.data ?? []).map(row => row.mint_id)), signals.data ?? [], now);
+              if (feature) {
+                const index = rankedMintz.findIndex(mint => mint.id === feature);
+                const [featured] = rankedMintz.splice(index, 1);
+                rankedMintz.splice(Math.min(2, index), 0, featured);
+                featuredMintIds = [feature];
+              }
+            }
+          }
+        }
+      } catch { /* Fall back to ordinary discovery. */ }
+    }
+    return { mintz: rankedMintz, authors, ...pagination, featuredMintIds };
   }
   return { mintz, authors, ...pagination };
 }
