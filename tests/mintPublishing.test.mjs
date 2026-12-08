@@ -10,6 +10,7 @@ import * as tickets from "../lib/content/mintUploadTicket.ts";
 import * as mediaPolicy from "../lib/content/mediaPolicy.ts";
 import { publishMint } from "../lib/content/publishMint.ts";
 import * as cursors from "../lib/social/feedCursor.ts";
+import * as continuum from "../lib/social/webFeedContinuum.ts";
 import * as projection from "../lib/social/profileProjection.ts";
 import * as ranking from "../lib/social/mintFeedRanking.ts";
 import * as featured from "../lib/social/featuredPersonalization.ts";
@@ -139,6 +140,7 @@ function routeHarness({ authenticated = true, verified = true, malformedStorage 
   };
   const bindings = {
     "@/lib/social/feedCursor": cursors,
+    "@/lib/social/webFeedContinuum": continuum,
     "@/lib/social/profileProjection": projection,
     "@/lib/social/mintFeedRanking": ranking,
     "@/lib/social/featuredPersonalization": featured,
@@ -410,6 +412,28 @@ test("profile pagination reads history beyond the main feed and preserves tied t
  assert.equal((await app.getFeed(`?author=${author}`)).status,400);
  assert.equal((await app.getFeed(`?paged=1&ids=${posts[0].id}`)).status,400);
  assert.equal((await app.getFeed('?paged=1&author=invalid')).status,400);
+});
+
+test("web feed fetches twenty posts per page while existing clients keep their original page size", async () => {
+  process.env.SUPABASE_SERVICE_ROLE_KEY = secret;
+  const app = routeHarness();
+  const posts = Array.from({ length: 23 }, (_, i) => ({
+    id: `${i.toString(16).padStart(8, "0")}-3333-4333-8333-333333333333`,
+    author_id: userId, kind: "mint", status: "active", caption: "Browser batch",
+    created_at: "2026-11-02T12:00:00.123456+00:00", university_id: "tamu",
+    organization_audience: "public",
+  }));
+  app.rows.social_content = posts;
+  app.rows.mints = posts.map(post => ({ content_id: post.id, privacy: "public", archived_at: null }));
+  const first = await (await app.getFeed("?paged=1&pageSize=20")).json();
+  assert.equal(first.mintz.length, 20);
+  assert.ok(first.nextCursor);
+  const second = await (await app.getFeed(`?paged=1&pageSize=20&cursor=${encodeURIComponent(first.nextCursor)}`)).json();
+  assert.equal(second.mintz.length, 3);
+  assert.equal(second.nextCursor, null);
+  assert.equal(new Set([...first.mintz, ...second.mintz].map(post => post.id)).size, 23);
+  const original = await (await app.getFeed("?paged=1")).json();
+  assert.equal(original.mintz.length, 23);
 });
 
 test("empty private scan pages can advance without disclosing rows and every page rechecks visibility", async () => {

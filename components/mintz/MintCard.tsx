@@ -42,9 +42,12 @@ import type {
   MintShare,
 } from "@/types/mint";
 import type { OrganizationMembershipStatus } from "@/types/organization";
+import type { FeedRegion } from "@/lib/social/webFeedContinuum";
 import type { CampusMintUser } from "@/types/profile";
 
 type MintCardProps = {
+  sourceRegion?: FeedRegion | null;
+  viewerTimeZone?: string;
   onNotInterested?: (reason: import("@/lib/social/feedPreferences").InterestReason) => void;
   onBlock?: () => void;
   mint: Mint;
@@ -136,7 +139,7 @@ export function MintCard(props: MintCardProps) {
   const eventWhen = formatEventDateTimeRange(
     eventStartAt,
     eventEndAt,
-    eventTimeZone,
+    props.viewerTimeZone ?? eventTimeZone,
   );
   const eventWhere =
     canonicalEvent?.location ?? mint.eventData?.location?.label ?? mint.eventData?.locationDetails;
@@ -216,7 +219,7 @@ export function MintCard(props: MintCardProps) {
               </button>
               <div className="min-w-0 flex-1">
                 <button type="button" onClick={() => props.onOpenProfile(author.account.id)} className="block max-w-full truncate text-sm font-black text-slate-950 hover:underline">@{author.profile.username}</button>
-                <p className="mt-0.5 truncate text-xs text-slate-500">{getAccountUniversityShortName(author.account)} · {formatRelativeTime(mint.createdAt, currentTime)}{temporaryLabel ? ` · ${temporaryLabel}` : ""}</p>
+                <p className="mt-0.5 truncate text-xs text-slate-500">{props.sourceRegion?.country === "US" && <span role="img" aria-label="United States source" className="mr-1 align-middle">🇺🇸</span>}{getAccountUniversityShortName(author.account)} · {formatRelativeTime(mint.createdAt, currentTime)}{temporaryLabel ? ` · ${temporaryLabel}` : ""}</p>
               </div>
               {!readOnly && !ownMint && <PostOptionsMenu onNotInterested={props.onNotInterested} onBlock={props.onBlock} onReport={()=>props.onReport("other")}/>}
               {mint.isDevelopment && <span className="rounded-full bg-slate-100 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-slate-500">Demo</span>}

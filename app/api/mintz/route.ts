@@ -1,3 +1,4 @@
+import { WEB_FEED_PAGE_SIZE } from "@/lib/social/webFeedContinuum";
 import { decodeFeedCursor, encodeFeedCursor, type FeedPosition } from "@/lib/social/feedCursor";
 import { pickFeatured } from "@/lib/social/featuredPersonalization";
 import { rankVisibleNormalMintzWithMetadata } from "@/lib/social/mintFeedRanking";
@@ -320,7 +321,7 @@ async function loadMintFeed(
   onlyContentId: string | string[] | null = null,
   previewUniversityId: UniversityId | null = null,
   ranked = false,
-  page: { author: string | null; before: FeedPosition | null; scope: string } | null = null,
+  page: { author: string | null; before: FeedPosition | null; scope: string; size: number } | null = null,
 ): Promise<{ mintz: Mint[]; authors: CampusMintUser[]; nextCursor?: string | null; featuredMintIds?: string[] }> {
   const { data: viewerIdentity, error: viewerError } = await admin.from("profile_identities")
     .select("user_id,university_id,verified_student")
@@ -334,7 +335,7 @@ async function loadMintFeed(
     .eq("status", "active")
     .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
     .order("created_at", { ascending: false }).order("id", { ascending: false })
-    .limit(100);
+    .limit(page?.size ?? 100);
   if (Array.isArray(onlyContentId)) contentQuery = contentQuery.in("id", onlyContentId);
   else if (onlyContentId) contentQuery = contentQuery.eq("id", onlyContentId);
   if (previewUniversityId) contentQuery = contentQuery.in("university_id", universities[previewUniversityId].accessibleCampuses);
@@ -343,7 +344,7 @@ async function loadMintFeed(
   const { data: contentRows, error: contentError } = await contentQuery;
   if (contentError) throw contentError;
   const last = contentRows?.at(-1);
-  const pagination = page ? { nextCursor: contentRows?.length === 100 && last
+  const pagination = page ? { nextCursor: contentRows?.length === page.size && last
     ? encodeFeedCursor({ createdAt: last.created_at, id: last.id }, page.scope, process.env.SUPABASE_SERVICE_ROLE_KEY!) : null } : {};
   const contentIds = (contentRows ?? []).map((row) => row.id);
   if (contentIds.length === 0) return { mintz: [], authors: [], ...pagination };
@@ -644,14 +645,15 @@ export async function GET(request: Request) {
     if ((author !== null && !uuidPattern.test(author)) || ((author !== null || cursor !== null) && !paged) || (paged && ids)) {
       return json<MintFeedResponse>({ ok: false, message: "Invalid feed request." }, 400);
     }
+    const size = searchParams.get("pageSize") === String(WEB_FEED_PAGE_SIZE) && paged && !author ? WEB_FEED_PAGE_SIZE : 100;
     const ranked = !author && searchParams.get("ranked") === "1";
-    const scope = JSON.stringify([user.id, author, requestedCampus, ranked]);
+    const scope = JSON.stringify(size === 100 ? [user.id, author, requestedCampus, ranked] : [user.id, author, requestedCampus, ranked, size]);
     let before: FeedPosition | null = null;
     if (cursor !== null) {
       try { before = decodeFeedCursor(cursor, scope, process.env.SUPABASE_SERVICE_ROLE_KEY!); }
       catch { return json<MintFeedResponse>({ ok: false, message: "Refresh to load this feed again." }, 400); }
     }
-    const result = await loadMintFeed(admin, user.id, ids, requestedCampus as UniversityId | null, ranked, paged ? { author, before, scope } : null);
+    const result = await loadMintFeed(admin, user.id, ids, requestedCampus as UniversityId | null, ranked, paged ? { author, before, scope, size } : null);
     return json<MintFeedResponse>({ ok: true, ...result });
   } catch (error) {
     logFailure("feed load failed", error);

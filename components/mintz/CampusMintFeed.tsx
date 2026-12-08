@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useFeedPreferences } from "@/hooks/useFeedPreferences";
 import { learnFeedSignals } from "@/lib/social/feedPreferences";
@@ -9,7 +9,11 @@ import { FullscreenVideoViewer } from "@/components/mintz/FullscreenVideoViewer"
 import { MintFeedList } from "@/components/mintz/MintFeedList";
 import { developmentOrganizations } from "@/data/organizations";
 import { areDevelopmentFixturesEnabled } from "@/lib/runtime/fixturePolicy";
-import type { UniversityTheme } from "@/data/universities";
+import { getAccountConfiguredUniversityId, universities, type UniversityTheme } from "@/data/universities";
+import { useNearbyLocation } from "@/hooks/useNearbyLocation";
+import { useCampusPreview } from "@/components/developer/CampusPreviewContext";
+import { distanceMiles } from "@/lib/events/geography";
+import { configuredFeedRegion, growRadius } from "@/lib/social/webFeedContinuum";
 import type { EventMomentsState } from "@/hooks/useEventMoments";
 import type { DirectMintState } from "@/hooks/useDirectMint";
 import type { MintzState } from "@/hooks/useMintz";
@@ -22,6 +26,7 @@ import {
   getMintVideoViewerReturnScrollY,
   type MintVideoViewerState,
 } from "@/lib/social/videoViewerState";
+import type { Mint } from "@/types/mint";
 import type { CampusMintUser } from "@/types/profile";
 import type { Story } from "@/types/story";
 import type { Event } from "@/types/event";
@@ -78,6 +83,67 @@ export function CampusMintFeed({
   // the hood, but there is no separate Story UI.
   void onCreateStory;
   const allMintz = mintz.mintz;
+  const nearby = useNearbyLocation(theme, viewer.account.id);
+  const campusPreview = useCampusPreview();
+  const origin = nearby.origin;
+  const homeCampus = getAccountConfiguredUniversityId(viewer.account);
+  const boundaryOrigin = useMemo(() => {
+    if (campusPreview || !homeCampus) return null;
+    const home = universities[homeCampus];
+    if (nearby.isDeviceLocation && distanceMiles(origin, { latitude: home.campusLatitude, longitude: home.campusLongitude }) > 10) return null;
+    return configuredFeedRegion(homeCampus);
+  }, [campusPreview, homeCampus, nearby.isDeviceLocation, origin]);
+  const eventsById = useMemo(() => new Map(events.map(event => [event.id, event])), [events]);
+  const sourceForMint = useCallback((mint: Mint) => {
+    // A post's university column is an audience/affiliation, not a geotag.
+    // Use venue geometry from a matching verified event; never guess location from an author.
+    if (mint.isDevelopment || mint.location?.source === "custom" || mint.eventData?.location?.source === "custom") return null;
+    const event = mint.eventData?.eventId ? eventsById.get(mint.eventData.eventId) : null;
+    if (!event || event.sourceTrust !== "verified_source" || !event.source ||
+        !["university","department","city","tourism","venue","trusted_public"].includes(event.source.sourceType) ||
+        typeof event.latitude !== "number" || !Number.isFinite(event.latitude) || Math.abs(event.latitude) > 90 ||
+        typeof event.longitude !== "number" || !Number.isFinite(event.longitude) || Math.abs(event.longitude) > 180 ||
+        !Object.hasOwn(universities, event.campus)) return null;
+    const campus = universities[event.campus as keyof typeof universities];
+    const coords = { latitude: event.latitude, longitude: event.longitude };
+    if (distanceMiles(coords, { latitude: campus.campusLatitude, longitude: campus.campusLongitude }) > 10) return null;
+    const region = configuredFeedRegion(event.campus);
+    if (!region) return null;
+    return { coords, region };
+  }, [eventsById]);
+  const distanceForMint = useCallback((mint: Mint) => {
+    const source = sourceForMint(mint);
+    return source && (nearby.isDeviceLocation || homeCampus) ? distanceMiles(origin, source.coords) : null;
+  }, [origin, nearby.isDeviceLocation, homeCampus, sourceForMint]);
+  const [newNearby, setNewNearby] = useState(false);
+  const known = useRef({ ids: new Set<string>(), latest: -Infinity });
+  const { fetchFeedPage, feedPage } = mintz;
+  const firstPageReady = feedPage !== null;
+  useEffect(() => {
+    known.current = {
+      ids: new Set(allMintz.map(mint => mint.id)),
+      latest: Math.max(-Infinity, ...allMintz.map(mint => Date.parse(mint.createdAt) || -Infinity)),
+    };
+  }, [allMintz]);
+  useEffect(() => {
+    if (!firstPageReady || !surfaceActive || campusPreview || viewer.account.isDevelopment) return;
+    let request: AbortController | null = null;
+    const check = async () => {
+      if (document.hidden || request) return;
+      request = new AbortController();
+      const active = request;
+      try {
+        const result = await fetchFeedPage(active.signal);
+        if (!active.signal.aborted && result.mintz.some(item => {
+          const distance = distanceForMint(item);
+          return !known.current.ids.has(item.id) && Date.parse(item.createdAt) > known.current.latest && distance !== null && distance <= 10;
+        })) setNewNearby(true);
+      } catch { /* No droplet without a confirmed new, nearby authorized listing. */ }
+      finally { if (request === active) request = null; }
+    };
+    const timer = window.setInterval(() => { void check(); },120_000);
+    return () => { window.clearInterval(timer); request?.abort(); };
+  }, [firstPageReady, surfaceActive, campusPreview, viewer.account.isDevelopment, fetchFeedPage, distanceForMint]);
   const { observedSince } = personalization;
   const learned = useMemo(() => {
     if (!mintz.collectPersonalizationDwell || !observedSince) return [];
@@ -181,17 +247,27 @@ export function CampusMintFeed({
     () => applyCurrentPinsToGeneration(feedGeneration, mintz.pins, viewer.account.id),
     [feedGeneration, mintz.pins, viewer.account.id],
   );
+  const appended = feedPage?.appended;
   const generatedMintz = useMemo(() => {
-    const byId = new Map(visibleMintz.map((mint) => [mint.id, mint]));
-    return flattenFeedGeneration(renderedGeneration).flatMap((id) => {
-      const mint = byId.get(id);
-      return mint ? [mint] : [];
-    });
-  }, [renderedGeneration, visibleMintz]);
+    const byId = new Map(visibleMintz.map(mint => [mint.id, mint]));
+    const ordering = flattenFeedGeneration(renderedGeneration);
+    const home = new Set(ordering);
+    const pins = new Set(renderedGeneration.pinnedMintIds);
+    const present = ordering.flatMap(id => { const mint = byId.get(id); return mint ? [mint] : []; });
+    const older = (appended ?? []).flatMap(id => { const mint = !home.has(id) && byId.get(id); return mint ? [mint] : []; });
+    // Keep pinned entries first, expand nearest known campus bands before distant
+    // bands, and never reorder already-opened pages when an older page arrives.
+    return [...present.filter(mint => pins.has(mint.id)),
+      ...growRadius(present.filter(mint => !pins.has(mint.id)), mint => distanceForMint(mint)),
+      ...older];
+  }, [renderedGeneration, visibleMintz, appended, distanceForMint]);
+
+  const sourceRegions = useMemo(() => new Map(generatedMintz.map(mint => [mint.id, sourceForMint(mint)?.region ?? null])), [generatedMintz, sourceForMint]);
 
   const refreshFeedGeneration = useCallback(() => {
+    setNewNearby(false);
     if (onRefresh) onRefresh();
-    else mintz.refreshMintz();
+    else { window.scrollTo({ top: 0, behavior: "instant" }); mintz.refreshMintz(); }
   }, [mintz, onRefresh]);
 
   const rankedVideoMintz = useMemo(
@@ -267,7 +343,10 @@ export function CampusMintFeed({
         onRefresh={refreshFeedGeneration}
         reducedMotion={reducedMotion}
         autoplayVideo={autoplayVideo}
-        surfaceActive={surfaceActive}
+        surfaceActive={surfaceActive && !videoViewer}
+        originRegion={boundaryOrigin}
+        sourceRegions={sourceRegions}
+        onNewNearby={newNearby ? refreshFeedGeneration : undefined}
         onOpenVideo={(mintId, mediaId) =>
           setVideoViewer(createMintVideoViewerState({
             mintId,

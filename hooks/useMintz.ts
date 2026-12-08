@@ -63,6 +63,7 @@ import type {
   SocialCommentLike,
   SocialCommentRepost,
 } from "@/types/mint";
+import { mergeFeedPage, WEB_FEED_MAX_SCANS, WEB_FEED_PAGE_SIZE } from "@/lib/social/webFeedContinuum";
 import type { MintFeedResponse } from "@/types/mintPersistence";
 import type { CampusMintUser } from "@/types/profile";
 
@@ -104,6 +105,9 @@ export function useMintz(
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   const [refreshGeneration, setRefreshGeneration] = useState(0);
   const [feedRevision, setFeedRevision] = useState(0);
+  const [page, setPage] = useState<{ scope: string; cursor: string | null; scans: number; pending: boolean; error: boolean; appended: string[] }>({ scope: "", cursor: null, scans: 0, pending: false, error: false, appended: [] });
+  const pageRequest = useRef<AbortController | null>(null);
+  const firstPageLoading = useRef<AbortSignal | null>(null);
   const [rawStoredMintz, setStoredMintz] = useState<Mint[]>(() =>
     FIXTURES_ENABLED ? createDevelopmentMintz(currentTime) : [],
   );
@@ -122,7 +126,12 @@ export function useMintz(
   useLayoutEffect(() => {
     const scope = feedRequestScope.current;
     activateAccountRequestScope(scope, readScope);
-    return () => activateAccountRequestScope(scope, "");
+    return () => {
+      pageRequest.current?.abort();
+      pageRequest.current = null;
+      firstPageLoading.current = null;
+      activateAccountRequestScope(scope, "");
+    };
   }, [readScope]);
   const [privateAppreciations, setPrivateAppreciations] = useState<
     MintPrivateAppreciation[]
@@ -271,19 +280,28 @@ export function useMintz(
     return () => window.clearInterval(timer);
   }, []);
 
+  const fetchFeedPage = useCallback(async (signal: AbortSignal, cursor?: string) => {
+    const query = new URLSearchParams({ paged: "1", pageSize: String(WEB_FEED_PAGE_SIZE) });
+    if (previewUniversityId) query.set("universityId", previewUniversityId);
+    if (cursor) query.set("cursor", cursor);
+    const response = await fetch(`/api/mintz?${query}`, { cache: "no-store", signal });
+    const result = await response.json().catch(() => null) as MintFeedResponse | null;
+    if (!response.ok || !result?.ok) throw new Error(result && !result.ok ? result.message : "Mintz are temporarily unavailable.");
+    return result;
+  }, [previewUniversityId]);
   const loadPersistedMintz = useCallback(async () => {
     if (!uuidPattern.test(currentUserId)) return;
     const request = beginAccountRequest(feedRequestScope.current, readScope);
     if (!request) return;
+    firstPageLoading.current = request.signal;
+    pageRequest.current?.abort();
+    pageRequest.current = null;
+    setPage(current => current.scope === readScope ? { ...current, pending: false, error: false } : current);
     setPersistenceStatus({ userId: readScope, loading: true, error: null });
     try {
-      const query = previewUniversityId ? `?universityId=${encodeURIComponent(previewUniversityId)}` : "";
-      const response = await fetch(`/api/mintz${query}`, { cache: "no-store", signal: request.signal });
-      const result = await response.json().catch(() => null) as MintFeedResponse | null;
+      const result = await fetchFeedPage(request.signal);
       if (!request.isCurrent()) return;
-      if (!response.ok || !result?.ok) {
-        throw new Error(result && !result.ok ? result.message : "Mintz are temporarily unavailable.");
-      }
+      setPage({ scope: readScope, cursor: result.nextCursor ?? null, scans: result.mintz.length ? 0 : 1, pending: false, error: false, appended: [] });
       setStoredMintz((current) => {
         const persistedIds = new Set(result.mintz.map((mint) => mint.id));
         return [...result.mintz, ...current.filter((mint) => !previewUniversityId && mint.isDevelopment && !persistedIds.has(mint.id))];
@@ -302,8 +320,38 @@ export function useMintz(
       setPersistenceStatus({ userId: readScope, loading: false, error: null });
     } catch (error) {
       if (request.isCurrent()) setPersistenceStatus({ userId: readScope, loading: false, error: error instanceof Error ? error.message : "Mintz are temporarily unavailable." });
+    } finally {
+      if (firstPageLoading.current === request.signal) firstPageLoading.current = null;
     }
-  }, [currentUserId, readScope, previewUniversityId, dwellEnabled, canCaptureDwell]);
+  }, [currentUserId, readScope, previewUniversityId, dwellEnabled, canCaptureDwell, fetchFeedPage]);
+
+  const loadMoreMintz = useCallback(async (retry = false) => {
+    if (firstPageLoading.current || page.scope !== readScope || !page.cursor || page.pending ||
+        (!retry && (page.error || page.scans >= WEB_FEED_MAX_SCANS)) || pageRequest.current) return;
+    const request = new AbortController();
+    pageRequest.current = request;
+    setPage(current => ({ ...current, pending: true, error: false }));
+    try {
+      const result = await fetchFeedPage(request.signal, page.cursor);
+      if (request.signal.aborted || pageRequest.current !== request) return;
+      setStoredMintz(current => mergeFeedPage(current, result.mintz, mint => mint.id));
+      setPersistedAuthors(current => mergeFeedPage(current, result.authors, author => author.account.id));
+      setPage(current => ({
+        scope: readScope,
+        cursor: current.cursor === result.nextCursor ? null : result.nextCursor ?? null,
+        // Keep the session open as long as the source has useful pages;
+        // only consecutive empty pages spend the automatic scan budget.
+        scans: result.mintz.length ? 0 : (retry ? 1 : current.scans + 1),
+        pending: false,
+        error: false,
+        appended: mergeFeedPage(current.appended, result.mintz.map(mint => mint.id), id => id),
+      }));
+    } catch {
+      if (!request.signal.aborted) setPage(current => ({ ...current, pending: false, error: true }));
+    } finally {
+      if (pageRequest.current === request) pageRequest.current = null;
+    }
+  }, [page, readScope, fetchFeedPage]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadPersistedMintz(); }, 0);
@@ -312,9 +360,9 @@ export function useMintz(
 
   function refreshMintz() {
     setCurrentTime(Date.now());
+    setRefreshGeneration(current => current + 1);
     // Fixture releases are immediate. Real feeds advance only after their new
     // rows arrive, so one refresh includes the records it actually fetched.
-    if (!uuidPattern.test(currentUserId)) setRefreshGeneration((current) => current + 1);
     void loadPersistedMintz();
   }
 
@@ -752,6 +800,9 @@ export function useMintz(
     persistedMintzLoading,
     persistenceError,
     refreshMintz,
+    loadMoreMintz,
+    fetchFeedPage,
+    feedPage: page.scope === readScope ? page : null,
     createMint,
     saveDraft,
     deleteDraft,

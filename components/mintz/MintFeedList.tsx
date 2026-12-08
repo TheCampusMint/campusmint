@@ -10,6 +10,8 @@ import {
 } from "react";
 
 import { MintCard } from "@/components/mintz/MintCard";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { activeFeedWindow, nextBoundary, shouldRequestFeedPage, WEB_FEED_MAX_SCANS, type FeedRegion } from "@/lib/social/webFeedContinuum";
 import { useCampusPreview } from "@/components/developer/CampusPreviewContext";
 import { getOrganizationById } from "@/data/organizations";
 import type { UniversityTheme } from "@/data/universities";
@@ -56,6 +58,9 @@ type MintFeedListProps = {
   autoplayVideo?: boolean;
   onOpenVideo?: (mintId: string, mediaId: string) => void;
   surfaceActive?: boolean;
+  originRegion?: FeedRegion | null;
+  sourceRegions?: ReadonlyMap<string, FeedRegion | null>;
+  onNewNearby?: () => void;
 };
 
 export function MintFeedList({
@@ -80,8 +85,20 @@ export function MintFeedList({
   autoplayVideo,
   onOpenVideo,
   surfaceActive = true,
+  originRegion,
+  sourceRegions,
+  onNewNearby,
 }: MintFeedListProps) {
   const readOnly = useCampusPreview();
+  const reduceMotion = useReducedMotion(reducedMotion);
+  const [center, setCenter] = useState(0);
+  const [boundary, setBoundary] = useState<"state" | "country" | null>(null);
+  const seenBoundaries = useRef(new Set<string>());
+  const [measurements, setMeasurements] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const { start, end } = activeFeedWindow(center, mints.length);
+  const { feedPage, loadMoreMintz, refreshGeneration, persistedMintzLoading } = mintz;
+  const resetKey = `${viewer.account.id}:${viewer.account.universityIdentityId ?? viewer.account.universityId}:${refreshGeneration}`;
+
   const feedRef = useRef<HTMLDivElement>(null);
   const pullStartRef = useRef<number | null>(null);
   const pullModeRef = useRef<"top" | "bottom" | null>(null);
@@ -90,6 +107,88 @@ export function MintFeedList({
   const chromeHiddenRef = useRef(false);
   const recordDwellRef = useRef(mintz.recordMeaningfulDwell);
   const { collectPersonalizationDwell, canCapturePersonalizationDwell } = mintz;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { seenBoundaries.current.clear(); setBoundary(null); setCenter(0); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [resetKey]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setMeasurements(new Map()), 0);
+    return () => window.clearTimeout(timer);
+  }, [viewer.account.id]);
+
+  useEffect(() => {
+    if (!surfaceActive) return;
+    const root = feedRef.current;
+    if (!root) return;
+    let frame = 0;
+    const recenter = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        const slots = root.querySelectorAll<HTMLElement>("[data-web-feed-slot]");
+        if (!slots.length) return;
+        if (slots[0].getBoundingClientRect().top >= window.innerHeight || slots[slots.length - 1].getBoundingClientRect().bottom <= 0) return;
+        let lo = 0, hi = slots.length - 1;
+        const target = window.innerHeight * .45;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (slots[mid].getBoundingClientRect().bottom < target) lo = mid + 1;
+          else hi = mid;
+        }
+        const active = slots[lo];
+        const box = active.getBoundingClientRect();
+        if (box.bottom <= 0 || box.top >= window.innerHeight) return;
+        const id = Number(active.dataset.webFeedSlot);
+        if (Number.isSafeInteger(id)) setCenter(id);
+      });
+    };
+    window.addEventListener("scroll", recenter, { passive: true });
+    window.addEventListener("resize", recenter, { passive: true });
+    recenter();
+    return () => { window.removeEventListener("scroll", recenter); window.removeEventListener("resize", recenter); if (frame) window.cancelAnimationFrame(frame); };
+  }, [mints.length, surfaceActive, resetKey]);
+
+  useEffect(() => {
+    const root = feedRef.current;
+    if (!root || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(entries => {
+      const sizes = entries.flatMap(entry => {
+        const id = (entry.target as HTMLElement).dataset.webFeedMeasured;
+        const height = Math.ceil(entry.contentRect.height);
+        return id && height > 1 ? [[id, height] as const] : [];
+      });
+      setMeasurements(current => {
+        if (!sizes.some(([id, height]) => current.get(id) !== height)) return current;
+        return new Map([...current, ...sizes]);
+      });
+    });
+    root.querySelectorAll<HTMLElement>("[data-web-feed-measured]").forEach(element => observer.observe(element));
+    return () => observer.disconnect();
+  }, [start, end, mints]);
+
+  useEffect(() => {
+    if (!surfaceActive || persistedMintzLoading || !feedPage || feedPage.pending || feedPage.error || !shouldRequestFeedPage(center, mints.length, feedPage.cursor, feedPage.scans)) return;
+    const timer = window.setTimeout(() => { void loadMoreMintz(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [center, mints.length, feedPage, loadMoreMintz, persistedMintzLoading, surfaceActive]);
+
+  const activeRegion = sourceRegions?.get(mints[center]?.id) ?? null;
+  useEffect(() => {
+    if (!surfaceActive || readOnly) return;
+    const transition = nextBoundary(originRegion ?? null, activeRegion, seenBoundaries.current);
+    if (!transition || center <= 0) return;
+    const timer = window.setTimeout(() => {
+      seenBoundaries.current.add(transition);
+      setBoundary(transition);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeRegion, originRegion, center, readOnly, surfaceActive, resetKey]);
+  useEffect(() => {
+    if (!boundary) return;
+    const timer = window.setTimeout(() => setBoundary(null), 780);
+    return () => window.clearTimeout(timer);
+  }, [boundary]);
 
   const [pullDistance, setPullDistance] =
     useState(0);
@@ -139,7 +238,7 @@ export function MintFeedList({
       [...dwellStarts.keys()].forEach(flush);
       dwellVisible.clear();
     };
-  }, [mints, surfaceActive, readOnly, collectPersonalizationDwell, canCapturePersonalizationDwell]);
+  }, [mints, start, end, surfaceActive, readOnly, collectPersonalizationDwell, canCapturePersonalizationDwell]);
 
   function clearRefreshHoldTimer() {
     if (refreshHoldTimerRef.current === null) return;
@@ -322,6 +421,13 @@ export function MintFeedList({
       onTouchEnd={finishPull}
       onTouchCancel={finishPull}
     >
+      {boundary && <div role="status" aria-live="polite" className={`pointer-events-none fixed inset-0 z-[80] grid place-items-center text-center text-2xl font-black text-white ${reduceMotion ? "bg-slate-950/95" : "animate-[feed-border-cue_780ms_ease-out_both] bg-slate-950/90"}`}>
+        {boundary === "state" ? "Beyond your state" : "Beyond your country"}
+        <style>{`@keyframes feed-border-cue {0%{opacity:0} 18%,75%{opacity:1} 100%{opacity:0}}`}</style>
+      </div>}
+      {onNewNearby && center > 2 && <button type="button" aria-label="New nearby posts. Return to the top." title="New nearby posts" onClick={onNewNearby} className="fixed bottom-24 right-4 z-40 grid h-12 w-12 place-items-center rounded-full bg-[var(--app-accent)] text-white shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2" data-new-nearby-droplet>
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c4 5 7 8.2 7 12a7 7 0 0 1-14 0c0-3.8 3-7 7-12Z" /></svg>
+      </button>}
       <div
         className="pointer-events-none sticky top-0 z-40 flex h-0 justify-center overflow-visible"
         aria-hidden="true"
@@ -359,7 +465,8 @@ export function MintFeedList({
         }}
       >
         {mints.length > 0 ? (
-          mints.map((item) => {
+          mints.map((item, index) => {
+            if (index < start || index >= end) return <div key={item.id} data-web-feed-slot={index} aria-hidden="true" className="snap-start" style={{ height: measurements.get(item.id) ?? 420 }} />;
             const author =
               feedState.users.find(
                 (user) =>
@@ -447,6 +554,8 @@ export function MintFeedList({
               {generation?.refreshed && item.id === firstOldId && <div className="py-5 text-center"><div aria-label="You're all caught up" className="text-sm font-black text-slate-700"><span aria-hidden="true">✓</span><span className="ml-2">You&apos;re all caught up</span></div><p className="mt-4 px-2 text-left text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Old posts</p></div>}
               <div
                 className="flex snap-start snap-always items-start"
+                data-web-feed-slot={index}
+                data-web-feed-measured={item.id}
                 data-dwell-mint-id={collectPersonalizationDwell ? item.id : undefined}
                 style={{
                   scrollSnapStop: "always",
@@ -454,6 +563,8 @@ export function MintFeedList({
               >
                 <div className="w-full">
                   <MintCard
+                      sourceRegion={sourceRegions?.get(item.id)}
+                      viewerTimeZone={sourceRegions ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined}
                       onNotInterested={onNotInterested ? reason => onNotInterested(item,reason) : undefined}
                       onBlock={() => profiles.blockUser(item.authorId)}
                     mint={item}
@@ -631,7 +742,10 @@ export function MintFeedList({
           </div>
         )}
         {mints.length > 0 && generation?.refreshed && !hasOldPosts && <div className="px-5 py-9 text-center"><div aria-label="You're all caught up" className="text-sm font-black text-slate-700"><span aria-hidden="true">✓</span><span className="ml-2">You&apos;re all caught up</span></div></div>}
-        {mints.length > 0 && <div className="px-5 pb-24 pt-8 text-center" data-feed-end-state><p className="text-sm font-black text-slate-700">You&apos;re all caught up</p><p className="mt-1 text-xs text-slate-400">{pullDistance >= FEED_REFRESH_THRESHOLD_PX ? "Release to refresh" : pullDistance > 0 ? "Pull up to refresh" : "Pull up to refresh"}</p><button type="button" onClick={onRefresh} className="mt-3 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-black text-slate-600">Refresh feed</button></div>}
+        {feedPage?.pending && <p role="status" className="p-5 text-center text-sm">Loading more posts…</p>}
+        {feedPage?.error && <p role="status" className="p-5 text-center text-sm">Couldn’t load more posts. <button type="button" className="underline" onClick={() => void loadMoreMintz(true)}>Retry</button></p>}
+        {feedPage?.cursor && !feedPage.pending && !feedPage.error && feedPage.scans >= WEB_FEED_MAX_SCANS && <p role="status" className="p-5 text-center text-sm">No visible posts in the recent pages checked. <button type="button" className="underline" onClick={() => void loadMoreMintz(true)}>Continue loading</button></p>}
+        {mints.length > 0 && !feedPage?.pending && !feedPage?.error && !feedPage?.cursor && <div className="px-5 pb-24 pt-8 text-center" data-feed-end-state><p className="text-sm font-black text-slate-700">You&apos;re all caught up</p><p className="mt-1 text-xs text-slate-400">{pullDistance >= FEED_REFRESH_THRESHOLD_PX ? "Release to refresh" : pullDistance > 0 ? "Pull up to refresh" : "Pull up to refresh"}</p><button type="button" onClick={onRefresh} className="mt-3 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-black text-slate-600">Refresh feed</button></div>}
       </div>
     </div>
   );
