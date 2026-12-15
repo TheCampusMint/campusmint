@@ -35,7 +35,7 @@
     "test:fullscreen-video": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/fullscreenVideo.test.mjs",
     "test:music-picker": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/musicPicker.test.mjs",
     "test:facetime": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/facetime.test.mjs",
-    "test:system-events": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/systemEvents.test.mjs",
+    "test:system-events": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/systemEvents.test.mjs tests/texasAmEventProvider.test.mjs",
     "test:production-boundaries": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/productionBoundaries.test.mjs",
     "test:account-roles": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/accountRoles.test.mjs",
     "test:feed-generation": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/feedGeneration.test.mjs",
