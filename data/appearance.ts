@@ -204,8 +204,8 @@ function seasonColor(date: Date) {
     month >= 6 && month <= 8 ? "summer" : month >= 9 && month <= 11 ? "autumn" : "winter"];
 }
 
-// The resolver takes a real school only from the authenticated shell. A null
-// school (guest/non-student/unsupported) can never inherit the product maroon.
+// A school color only comes from the verified roster. Unaffiliated accounts
+// fall back to the original Campus Mint accent, not a made-up school.
 export function getAppearanceTokens(preferences: AppearancePreferences, university: UniversityTheme | null, systemScheme: SurfaceScheme = "light", date = new Date()): AppearanceTokens {
   const scheme = preferences.scheme === "colorful" || preferences.scheme === "seasonal" ? systemScheme : preferences.scheme;
   const surfaces = scheme === "dark" ? campusMintDarkTokens : campusMintLightTokens;
@@ -220,7 +220,7 @@ export function getAppearanceTokens(preferences: AppearancePreferences, universi
     ? colorfulPalette[scheme].personal
     : preferences.accentSource === "curated"
       ? (curatedTints.find((tint) => tint.id === preferences.tint) ?? curatedTints[0]).preview
-      : university?.primary ?? (scheme === "dark" ? "#b1b5bd" : "#5b6069");
+      : university?.primary ?? (seasonal ? color : surfaces.accent);
   const accent = semanticColor(configuredAccent, base);
   const colors = preferences.scheme === "colorful" ? colorfulPalette[scheme] : {
     urgent: configuredAccent, discovery: configuredAccent, personal: configuredAccent,

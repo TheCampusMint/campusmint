@@ -89,13 +89,16 @@ test("new preferences default to Seasonal without replacing explicit Light, Dark
   assert.equal(normalizeAppPreferences({appearance:{scheme:"dark",accentSource:"campus"}}).appearance.scheme,"dark");
 });
 
-test("Seasonal follows device surfaces while verified school and neutral Default accents remain separate", () => {
+test("Seasonal follows device surfaces while school and original Default accents remain separate", () => {
   const prefs={scheme:"seasonal",accentSource:"brand",tint:"slate"};
   const july = new Date(2027,6,1,12), january = new Date(2027,0,1,12);
   const school = getAppearanceTokens(prefs,universities.tamu,"light",july);
   const neutral = getAppearanceTokens(prefs,null,"light",july);
   assert.equal(school.accent,universities.tamu.primary);
-  assert.equal(neutral.accent,"#5b6069");
+  const winter = getAppearanceTokens(prefs,null,"light",january);
+  assert.notEqual(neutral.accent,"#5b6069");
+  assert.notEqual(neutral.accent,winter.accent);
+  assert.equal(getAppearanceTokens({ ...prefs, scheme:"dark" },null,"dark").accent,"#d37a8c");
   assert.notEqual(neutral.background,getAppearanceTokens(prefs,null,"light",january).background);
   for(const appearance of ["light","dark"]) {
     for(const date of [july,january]) {

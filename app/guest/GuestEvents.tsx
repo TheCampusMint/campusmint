@@ -47,7 +47,10 @@ export function GuestEvents() {
   const displayed = state.events.map(event => ({ event, distance: milesFrom(point, event) }));
   if (point) displayed.sort((left, right) => (left.distance ?? Infinity) - (right.distance ?? Infinity));
   return <div data-reduced-motion={reduceMotion} className="cm-themed-portal">
-  <label className="mb-3 flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={lessMotion} onChange={event => setLessMotion(event.target.checked)} /> Reduce motion for this visit</label>
+  <details className="mb-3 w-fit rounded-2xl bg-[var(--app-surface)] px-3 text-sm">
+    <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Settings</summary>
+    <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={lessMotion} onChange={event => setLessMotion(event.target.checked)} /> Reduce motion</label>
+  </details>
   <p role="status" className="text-sm">{shareNotice}</p>
   {!point && locationState !== "unavailable" && <button type="button" className="mb-3 min-h-11 rounded-full border border-[var(--app-border)] px-4 text-sm font-semibold" disabled={locationState === "working"} onClick={locate}>
     {locationState === "working" ? "Finding location…" : "Show distance from me"}
@@ -71,5 +74,14 @@ export function GuestEvents() {
         </article>
       </li>;
     })}
-  </ul></div>;
+  </ul>
+  <nav aria-label="Guest feed" className="pointer-events-none fixed inset-x-0 bottom-[max(.6rem,env(safe-area-inset-bottom))] z-20 flex justify-center">
+    <button type="button" aria-label="Feed" onClick={() => window.scrollTo({top: 0, behavior: reduceMotion ? "instant" : "smooth"})}
+      className="pointer-events-auto grid size-12 place-items-center rounded-full border border-[var(--app-border)] bg-[var(--app-surface)] text-[var(--app-accent)] shadow-lg">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <path d="M20 4c-8-.5-14 2.9-14 9.3 0 3.6 2.8 6.1 6.2 5.6C18 18.2 21 11.6 20 4Z"/><path d="M5 21c2.6-5.2 6.7-9.3 11.4-12.3" strokeLinecap="round"/>
+      </svg>
+    </button>
+  </nav>
+  </div>;
 }

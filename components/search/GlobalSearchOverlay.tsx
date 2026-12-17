@@ -88,7 +88,7 @@ export function GlobalSearchOverlay({
       }}
     >
       <header className="sticky top-0 z-20 border-b border-[var(--app-border)] bg-[color-mix(in_srgb,var(--app-surface)_88%,transparent)] backdrop-blur-xl">
-        <div className="mx-auto flex min-h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex min-h-16 max-w-5xl items-center justify-between gap-4 px-4 ">
           <div>
 
             <h1 className="text-lg font-black text-[var(--app-text-primary)]">
@@ -114,7 +114,7 @@ export function GlobalSearchOverlay({
         </div>
       </header>
 
-      <div className="mx-auto max-w-5xl px-4 pb-16 pt-5 sm:px-6 sm:pt-7">
+      <div className="mx-auto max-w-5xl px-4 pb-16 pt-5  ">
         {children}
       </div>
     </div>

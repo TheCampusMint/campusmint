@@ -29,7 +29,6 @@ import { ProfilesHub } from "@/components/profile/ProfilesHub";
 import { GlobalSearchOverlay } from "@/components/search/GlobalSearchOverlay";
 import { GlobalSearchSkeleton } from "@/components/search/GlobalSearchSkeleton";
 import { SportsHub } from "@/components/sports/SportsHub";
-import { BottomBubbleNav } from "@/components/shell/BottomBubbleNav";
 import {
   type PrimarySection,
   type SwipeSection,
@@ -41,7 +40,7 @@ import {
 import { useFeedPersonalization } from "@/hooks/useFeedPersonalization";
 import { FeedPersonalizationPrompt } from "@/components/mintz/FeedPersonalizationPrompt";
 import { SettingsPanel } from "@/components/shell/SettingsPanel";
-import { TopUtilityBar } from "@/components/shell/TopUtilityBar";
+import { TopUtilityBar, type WebFeedSort } from "@/components/shell/TopUtilityBar";
 import { DeveloperUniversitySwitcher } from "@/components/university/DeveloperUniversitySwitcher";
 import { CURRENT_DEVELOPMENT_USER_ID } from "@/data/development/users";
 import { getAppearanceCssVariables, getAppearanceTokens } from "@/data/appearance";
@@ -85,7 +84,6 @@ import { areDeveloperControlsEnabled, areDevelopmentFixturesEnabled } from "@/li
 import { resolveCampusPreview, type CampusPreviewSelection } from "@/lib/runtime/campusPreview";
 import {
   initialNotchScrollState,
-  expandNotchPresentation,
   clampNavigationIndex,
   motion,
   resistFiniteNavigationEdge,
@@ -181,6 +179,7 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
     useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [creatorApplicationOpen, setCreatorApplicationOpen] = useState(false);
+  const [webFeedSort, setWebFeedSort] = useState<WebFeedSort>("recommended");
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationOrigin, setNotificationOrigin] =
     useState<FloatingSurfaceOrigin | null>(null);
@@ -1603,6 +1602,7 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
           organizations={organizations}
           eventMoments={visibleEventMoments}
           events={campusEventState.events}
+          sort={webFeedSort}
           directMint={directMint}
           onCreateStory={stories.addStory}
           onOpenProfile={openProfile}
@@ -1724,10 +1724,10 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
 
     return (
       <div
-        className={`mx-auto pb-24 pt-1 sm:pb-36 sm:pt-3 ${
+        className={`mx-auto pb-24 pt-1 ${
           section === "mint"
-            ? "max-w-[44rem] px-2.5 sm:px-5 lg:px-6"
-            : "max-w-5xl px-4 sm:px-6"
+            ? "w-full px-2.5"
+            : "w-full px-4"
         }`}
         style={{
           transform:
@@ -1836,7 +1836,7 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
   return (
     <CampusPreviewContext value={campusPreviewActive}>
     <main
-      className="campus-app-shell min-h-dvh overflow-x-hidden text-slate-950"
+      className="campus-app-shell cm-phone-frame min-h-dvh overflow-x-clip text-slate-950"
       style={shellStyle}
       data-appearance={preferenceState.preferences.appearance.scheme}
       data-reduced-motion={
@@ -1851,8 +1851,13 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
       <TopUtilityBar
         hidden={!campusPreviewActive && !developerControlsOpen && activeSection === "mint" && mintHeaderHidden}
         compact={notchPresentation !== "expanded"}
-        viewer={viewer}
-        theme={theme}
+        locationTitle={configuredUniversityId ? campusTheme.shortName : "Campus Mint"}
+        sort={webFeedSort}
+        onSort={(sort) => {
+          setWebFeedSort(sort);
+          if (activeSection !== "mint") selectSection("mint");
+          window.scrollTo({ top: 0, behavior: "instant" });
+        }}
         onOpenSearch={openSearchOverlay}
         onOpenSettings={() => {
           setSearchOpen(false);
@@ -1865,11 +1870,6 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
           setSettingsOpen(false);
           setNotificationOrigin(origin);
           setNotificationsOpen((open) => !open);
-        }}
-        onOpenProfile={() => {
-          setSearchOpen(false);
-          setNotificationsOpen(false);
-          openProfile(viewer.account.id);
         }}
         unreadNotificationCount={campusPreviewActive ? 0 : campusNotifications.unreadCount}
         developerControlsOpen={developerControlsOpen}
@@ -1935,7 +1935,7 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
       )}
 
       {specialSection && (
-        <div className="mx-auto max-w-5xl px-4 pb-36 pt-5 sm:px-6">
+        <div className="mx-auto w-full px-4 pb-28 pt-4">
           {sectionContent(specialSection)}
         </div>
       )}
@@ -1989,23 +1989,7 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
         onChange={selectCreateMintMedia}
       />
 
-      {postLaunchSectionsEnabled ? <BottomBubbleNav
-        activeSection={activeSection}
-        navigationSection={currentNavigationSection}
-        presentation={notchPresentation}
-        swipeProgress={swipeProgress}
-        swipeSettling={swipeSettling}
-        reducedMotion={reducedMotion}
-        onSelect={selectSection}
-        onMintTap={handleMintTap}
-        onCreateMint={beginCreateMint}
-        onExpand={() => {
-          const presentation = expandNotchPresentation(notchScrollStateRef.current.presentation);
-          notchScrollStateRef.current = { ...notchScrollStateRef.current, presentation, travel: 0 };
-          setNotchPresentation(presentation);
-        }}
-      /> : (
-        <nav aria-label="Campus Mint" className="fixed bottom-[max(0.6rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--app-border)] bg-[var(--app-surface)] p-1.5 text-[var(--app-text-primary)] shadow-lg">
+        <nav aria-label="Campus Mint" data-phone-notch className="fixed bottom-[max(0.6rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--app-border)] bg-[var(--app-surface)] p-1.5 text-[var(--app-text-primary)] shadow-lg">
           <button type="button" onClick={beginCreateMint} aria-label="Create Mint" className="grid size-11 place-items-center rounded-full text-2xl leading-none">+</button>
           <button type="button" onClick={handleMintTap} aria-label="Feed" aria-current={!specialSection ? "page" : undefined}
             className="grid h-11 w-14 place-items-center rounded-full bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
@@ -2017,7 +2001,6 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
             <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7.5" r="3.5"/><path d="M4.5 21v-1.8a7.5 7.5 0 0 1 15 0V21z"/></svg>
           </button>
         </nav>
-      )}
 
       {createMintOpen && !campusPreviewActive && (
         <CreateContentFlow

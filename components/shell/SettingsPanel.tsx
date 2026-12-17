@@ -183,7 +183,7 @@ export function SettingsPanel({ viewer, theme, profiles, preferenceState, hasVer
       <div>
         <h3 className="text-lg font-black text-slate-950">Appearance</h3>
 
-        <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        <div className="mt-5 grid grid-cols-2 gap-2">
           {schemeChoices.map((choice) => (
             <button key={choice.id} type="button" aria-pressed={preferences.appearance.scheme === choice.id} onClick={() => updateAppearance({ scheme: choice.id })} className="cm-choice-control rounded-3xl p-3 text-left transition active:scale-[0.98]">
               <span aria-hidden="true" className="block h-12 rounded-full" style={schemePreviewStyle(choice.id)} />
@@ -283,8 +283,8 @@ export function SettingsPanel({ viewer, theme, profiles, preferenceState, hasVer
   })();
 
   return (
-    <div className={`settings-backdrop fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/42 backdrop-blur-sm sm:items-center sm:p-5 ${closing ? "is-closing" : ""}`} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) requestClose(); }}>
-      <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="settings-title" className={`settings-sheet flex max-h-[94dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-[2rem] bg-white sm:max-h-[84dvh] sm:rounded-[2rem] ${closing ? "is-closing" : ""}`}>
+    <div className={`settings-backdrop fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/42 backdrop-blur-sm ${closing ? "is-closing" : ""}`} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) requestClose(); }}>
+      <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="settings-title" className={`settings-sheet flex max-h-[94dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-[2rem] bg-white ${closing ? "is-closing" : ""}`}>
         <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
           <div><h2 id="settings-title" className="text-xl font-black text-slate-950">Settings</h2></div>
           <CloseButton data-initial-focus onClick={requestClose} label="Close settings" />

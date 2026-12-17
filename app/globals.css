@@ -669,3 +669,36 @@ summary {
 @keyframes cm-progress-turn { to { rotate:360deg; } }
 @keyframes cm-feed-pulse { to { opacity:.55; } }
 @keyframes cm-hold-fill { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+
+/* Keep the launch website in the same single phone-sized lane on every screen. */
+:root { --cm-phone-width: 430px; }
+.cm-phone-frame {
+  width: 100%;
+  max-width: var(--cm-phone-width);
+  margin-inline: auto;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--app-border) 55%, transparent);
+}
+.cm-phone-header-control { isolation: isolate; }
+.cm-phone-header-control::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--app-surface) 90%, transparent);
+}
+.cm-phone-frame :is([data-search-overlay], .cm-search-layer) {
+  inset-inline: max(0px, calc((100% - var(--cm-phone-width)) / 2));
+}
+
+.cm-phone-header-control { position: relative; }
+/* Viewport utility breakpoints must not create desktop columns inside the phone lane. */
+.cm-phone-frame :is(.sm\:grid-cols-2, .sm\:grid-cols-3, .md\:grid-cols-2, .md\:grid-cols-3, .lg\:grid-cols-2, .lg\:grid-cols-3, .xl\:grid-cols-2, .xl\:grid-cols-3) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cm-onboarding-scene {
+  width: 100%;
+  max-width: var(--cm-phone-width);
+  margin-inline: auto;
+}
+.cm-onboarding-scene .sm\:grid-cols-3 { grid-template-columns: minmax(0, 1fr); }

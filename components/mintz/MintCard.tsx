@@ -214,8 +214,14 @@ export function MintCard(props: MintCardProps) {
   return (
     <>
       <FloatingMintCard glowColor={glowColor} reducedMotion={props.reducedMotion}>
-        <article className="mint-card-responsive overflow-hidden rounded-[1.5rem] bg-white sm:rounded-[1.75rem]" data-mint-card={mint.id} data-mint-type={mint.postType}>
-          <header className="p-3 sm:p-4 lg:p-5">
+        <article className="mint-card-responsive overflow-hidden rounded-[1.5rem] bg-white" data-mint-card={mint.id} data-mint-type={mint.postType}>
+          {mint.media.length > 0 && <MintMediaCarousel media={mint.media} theme={theme} fallbackLabel={fallbackLabel} fallbackDetail={fallbackDetail} autoplayVideo={props.autoplayVideo} onDoubleTap={confirmPrivateAppreciation} onOpenVideo={(mediaId) => props.onOpenVideo?.(mint.id, mediaId)}>
+            {!readOnly && <div className="absolute bottom-2 right-1 z-20">
+              <PublicEndorsementAction endorsed={props.publiclyEndorsed} onToggle={props.onTogglePublicEndorsement} />
+            </div>}
+            {mint.postType !== "event" && <div className="absolute bottom-3 left-3 z-20"><FriendEndorsementStack users={props.friendEndorsementUsers} additionalCount={props.additionalFriendEndorsementCount ?? 0} theme={theme} /></div>}
+          </MintMediaCarousel>}
+          <header className="p-3">
             <div className="flex items-center gap-3">
               <button type="button" aria-label={`Open ${author.profile.displayName}'s profile`} onClick={() => props.onOpenProfile(author.account.id)}>
                 <ProfileAvatar user={author} size="sm" primaryColor={theme.primary} accentColor={theme.accent} />
@@ -229,7 +235,7 @@ export function MintCard(props: MintCardProps) {
             </div>
 
             {(mint.postType === "event" || organization || taggedOrganizations.length > 0 || props.relevantForViewer) && (
-              <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4">
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 {mint.postType === "event" && <EventMintBadge eventStartAt={eventStartAt} eventEndAt={eventEndAt} currentTime={currentTime} timeZone={eventTimeZone} />}
                 {props.relevantForViewer && <span className="rounded-full bg-[var(--app-personal-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--app-personal)]">For you</span>}
                 {taggedOrganizations.map((club) => <span key={club.id} className="cm-context-club rounded-full px-2.5 py-1 text-xs font-semibold">{club.name}</span>)}
@@ -238,14 +244,9 @@ export function MintCard(props: MintCardProps) {
             )}
           </header>
 
-          {mint.media.length > 0 && <MintMediaCarousel media={mint.media} theme={theme} fallbackLabel={fallbackLabel} fallbackDetail={fallbackDetail} autoplayVideo={props.autoplayVideo} onDoubleTap={confirmPrivateAppreciation} onOpenVideo={(mediaId) => props.onOpenVideo?.(mint.id, mediaId)}>
-            {!readOnly && <div className="absolute bottom-2 right-1 z-20">
-              <PublicEndorsementAction endorsed={props.publiclyEndorsed} onToggle={props.onTogglePublicEndorsement} />
-            </div>}
-            {mint.postType !== "event" && <div className="absolute bottom-3 left-3 z-20"><FriendEndorsementStack users={props.friendEndorsementUsers} additionalCount={props.additionalFriendEndorsementCount ?? 0} theme={theme} /></div>}
-          </MintMediaCarousel>}
 
-          <div className="p-3 sm:p-4 lg:p-5">
+
+          <div className="p-3">
             {eventTitle && <div className="mb-3 rounded-2xl bg-slate-50 p-3 sm:mb-4 sm:p-4"><h3 className="font-black text-slate-950">{eventTitle}</h3>{eventWhen && <p className="mt-1 text-xs font-bold text-emerald-700">{eventWhen}</p>}{eventWhere && <p className="mt-1 text-xs text-slate-600">{eventWhere}</p>}{canonicalEvent?.status === "cancelled" && <p className="mt-2 text-xs font-black text-red-600">Canceled</p>}{canonicalEvent?.source && <a href={canonicalEvent.source.sourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[10px] font-bold text-slate-500 underline">Event source</a>}</div>}
             {mint.postType === "event" && <EventAttendingContext users={props.attendeeUsers ?? []} attending={Boolean(props.attending)} disabled={readOnly || props.attendingDisabled} theme={theme} onToggle={readOnly ? undefined : props.onToggleAttending} />}
             {organization && <p className="mb-3 text-sm font-black text-slate-900">{organization.name}</p>}

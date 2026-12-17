@@ -77,9 +77,11 @@ test("Search, discovery categories, and Create Mint are not primary sections", (
   ]);
 });
 
-test("header groups Search with profile and notifications with settings", () => {
-  assert.match(headerSource, /data-header-group="profile-search"/);
+test("phone header groups Search with Sort and notifications with settings", () => {
+  assert.match(headerSource, /data-header-group="search-sort"/);
   assert.match(headerSource, /data-header-group="settings-notifications"/);
+  assert.match(headerSource, /aria-label="Sort feed"/);
+  assert.doesNotMatch(headerSource, /aria-label="Open my profile"/);
 });
 
 test("Sports participates in the primary navigation sequence", () => {

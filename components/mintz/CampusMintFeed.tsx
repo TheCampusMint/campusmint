@@ -30,6 +30,7 @@ import {
 import type { Mint } from "@/types/mint";
 import type { CampusMintUser } from "@/types/profile";
 import type { Story } from "@/types/story";
+import type { WebFeedSort } from "@/components/shell/TopUtilityBar";
 import type { Event } from "@/types/event";
 
 type CampusMintFeedProps = {
@@ -40,6 +41,7 @@ type CampusMintFeedProps = {
   organizations: OrganizationsState;
   eventMoments: EventMomentsState;
   events: Event[];
+  sort?: WebFeedSort;
   directMint: DirectMintState;
   onCreateStory: (story: Story) => void;
   onOpenProfile: (userId: string) => void;
@@ -63,6 +65,7 @@ export function CampusMintFeed({
   organizations,
   eventMoments,
   events,
+  sort = "recommended",
   directMint,
   onCreateStory,
   onOpenProfile,
@@ -259,9 +262,11 @@ export function CampusMintFeed({
     // Keep pinned entries first, expand nearest known campus bands before distant
     // bands, and never reorder already-opened pages when an older page arrives.
     return [...present.filter(mint => pins.has(mint.id)),
-      ...growRadius(present.filter(mint => !pins.has(mint.id)), mint => distanceForMint(mint)),
+      ...(sort === "radius" ? present.filter(mint => !pins.has(mint.id)).map(mint => ({mint, distance: distanceForMint(mint) ?? Infinity}))
+        .sort((a, b) => a.distance === b.distance ? 0 : a.distance - b.distance).map(row => row.mint)
+        : growRadius(present.filter(mint => !pins.has(mint.id)), mint => distanceForMint(mint))),
       ...older];
-  }, [renderedGeneration, visibleMintz, appended, distanceForMint]);
+  }, [renderedGeneration, visibleMintz, appended, distanceForMint, sort]);
 
   const relevantMintIds = useMemo(() => {
     if (!personalization.enabled || !observedSince) return undefined;
@@ -326,6 +331,7 @@ export function CampusMintFeed({
         </div>
       )}
 
+      {sort === "cost" && <p role="status" className="px-2 text-xs text-[var(--app-text-secondary)]">Verified prices aren’t available in this feed yet. Showing the usual order.</p>}
       {preferences.syncError && <p role="status" className="text-xs text-[var(--app-text-secondary)]">Saved here · sync retrying</p>}
       <OfficialUpcomingEvents owner={viewer.account.id} events={events} visibleMintz={generatedMintz} now={mintz.currentTime} campus={getAccountConfiguredUniversityId(viewer.account) ?? null} />
       <MintFeedList

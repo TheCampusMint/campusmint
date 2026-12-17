@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useCampusPreview } from "@/components/developer/CampusPreviewContext";
 import { usePublicListingSaves } from "@/hooks/usePublicListingSaves";
-import { publicEventShare, sharedEventText } from "@/lib/events/publicEventShare";
+import { eventHTTPS, publicEventShare, sharedEventText } from "@/lib/events/publicEventShare";
 import { PublicEventActions } from "@/components/events/PublicEventActions";
 import type { Event } from "@/types/event";
 import type { Mint } from "@/types/mint";
@@ -42,6 +42,8 @@ export function OfficialUpcomingEvents({ events, visibleMintz, now, campus, owne
   const readOnly = useCampusPreview();
   const saves = usePublicListingSaves(readOnly ? "" : owner);
   const [saveNotice, setSaveNotice] = useState("");
+  const [activeID, setActiveID] = useState<string | null>(null);
+  const headingID = useId();
   const [limit, setLimit] = useState(batchSize);
   const [choice, setChoice] = useState<VenueChoice>("auto");
   const [reading, setReading] = useState<{ campus: string; weather: CampusWeather | null }>();
@@ -85,12 +87,25 @@ export function OfficialUpcomingEvents({ events, visibleMintz, now, campus, owne
   }, [events, visibleMintz, now, campus, choice, forecast, reading]);
 
   if (!upcoming.length) return null;
-  return <>
-  <p role="status" className="sr-only">{saveNotice}</p>
-  {upcoming.length > 0 && <details className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-4">
-    <summary className="cursor-pointer rounded px-1 py-2 font-black text-[var(--app-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2">
-      Upcoming near campus <span className="ml-1 text-sm font-medium text-[var(--app-text-secondary)]">({upcoming.length} verified)</span>
-    </summary>
+  const active = upcoming.find(({ event }) => event.id === activeID);
+  const saved = active ? saves.events.some(item => item.id === active.event.id) : false;
+  const canSave = !readOnly && Boolean(owner) && Boolean(active && publicEventShare(active.event));
+
+  function toggleSave(event: Event) {
+    if (!canSave) return;
+    const payload = publicEventShare(event);
+    if (!payload) return;
+    const kind = event.organizerKind === "club" || event.category === "Clubs" ? "club-event" : "event";
+    setSaveNotice(saves.toggleEvent({ id: event.id, kind, title: payload.title, when: eventTime(event),
+      summary: sharedEventText([event.address ?? event.location, event.description].filter(Boolean).join(" · "), 180),
+      url: payload.url,
+    }) ? (saved ? "Event removed." : "Event saved on this device.") : "Couldn’t save the event on this device.");
+  }
+
+  return <section aria-labelledby={headingID} className="mx-auto w-full max-w-xl space-y-3">
+    <header className="px-1">
+      <h2 id={headingID} className="text-lg font-black text-[var(--app-text-primary)]">Upcoming near campus</h2>
+    </header>
     <label className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[var(--app-text-primary)]">
       Event setting
       <select value={choice} onChange={event => setChoice(event.target.value as VenueChoice)} className="rounded-lg border border-[var(--app-border)] bg-[var(--app-surface)] p-2">
@@ -98,32 +113,93 @@ export function OfficialUpcomingEvents({ events, visibleMintz, now, campus, owne
       </select>
     </label>
     {choice === "auto" && <p className="mt-1 text-xs text-[var(--app-text-secondary)]">{forecast ? `Campus forecast suggests ${forecast === "indoor" ? "indoor" : "outdoor"} events starting soon.` : "Campus weather unavailable; keeping the usual order."}</p>}
-    <ul className="mt-3 grid list-none gap-3 sm:grid-cols-2">
-      {upcoming.slice(0, limit).map(({ event, href }) =>
-        <li key={event.id} className="min-w-0 break-words rounded-xl border border-[var(--app-border)] p-3">
-          <article>
-            <h3 className="font-black text-[var(--app-text-primary)]">{event.title}</h3>
-            {(event.organizerKind === "club" || event.category === "Clubs") && <span className="cm-context-club rounded-full px-2 py-0.5 text-xs font-semibold">Club</span>}
-            {event.eventEndAt && Date.parse(event.eventStartAt) <= now && now < Date.parse(event.eventEndAt) && <span className="rounded-full bg-[var(--app-urgent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--app-urgent)]">Happening now</span>}
-            <p className="mt-1 text-sm text-[var(--app-text-secondary)]"><time dateTime={event.eventStartAt}>{eventTime(event)}</time>{event.location ? ` · ${event.location}` : ""}</p>
-            <a href={href} className="mt-2 inline-block text-sm font-bold text-[var(--app-text-primary)] underline underline-offset-2">
-              {event.source?.sourceTitle || "Official listing"}<span className="sr-only">: {event.title}</span>
-            </a>
-            <PublicEventActions event={event} />
-            {!readOnly && <button className="min-h-11 px-2 text-sm font-semibold underline" type="button" aria-pressed={saves.events.some(item => item.id === event.id)} onClick={() => {
-              const payload = publicEventShare(event);
-              if (!payload) return;
-              const saved = saves.events.some(item => item.id === event.id);
-              const kind = event.organizerKind === "club" || event.category === "Clubs" ? "club-event" : "event";
-              setSaveNotice(saves.toggleEvent({ id: event.id, kind, title: payload.title, when: eventTime(event), summary: sharedEventText([event.address ?? event.location, event.description].filter(Boolean).join(" · "),180), url: payload.url }) ? (saved ? "Event removed." : "Event saved on this device.") : "Couldn’t save the event on this device.");
-            }}>{saves.events.some(item => item.id === event.id) ? "Saved on this device" : "Save on this device"}<span className="sr-only">: {event.title}</span></button>}
-          </article>
-        </li>)}
+    <ul className="space-y-3">
+      {upcoming.slice(0, limit).map(({ event, href }) => <li key={event.id}>
+        <article className="relative overflow-hidden rounded-3xl border border-[var(--app-border)] bg-[var(--app-surface)]">
+          <EventPicture event={event} href={href} />
+          <div className="space-y-2 break-words p-4">
+            <EventTags event={event} now={now} />
+            <h3 className="text-[clamp(1.2rem,4vw,1.65rem)] font-black leading-tight text-[var(--app-text-primary)]">{event.title}</h3>
+            <EventWhenAndWhere event={event} />
+            {event.description && <p className="line-clamp-2 text-sm font-medium leading-relaxed text-[var(--app-text-secondary)]">{sharedEventText(event.description, 240)}</p>}
+          </div>
+          <button type="button" onClick={() => { setSaveNotice(""); setActiveID(event.id); }}
+            className="absolute inset-0 rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-[-4px]"
+            aria-label={`Event details: ${event.title}`} aria-haspopup="dialog" />
+        </article>
+      </li>)}
     </ul>
-    {limit < upcoming.length && <button type="button" onClick={() => setLimit((count) => count + batchSize)}
-      className="mt-3 rounded-full border border-[var(--app-border)] px-4 py-2 text-sm font-bold text-[var(--app-text-primary)]">
+    {limit < upcoming.length && <button type="button" onClick={() => setLimit(count => count + batchSize)}
+      className="min-h-11 rounded-full border border-[var(--app-border)] px-4 text-sm font-bold text-[var(--app-text-primary)]">
       Show {Math.min(batchSize, upcoming.length - limit)} more events
     </button>}
-  </details>}
-  </>;
+    {active && <OfficialEventSheet key={active.event.id} {...active} now={now}
+      close={() => setActiveID(null)} save={canSave ? () => toggleSave(active.event) : undefined} saved={saved} saveNotice={saveNotice} />}
+  </section>;
+}
+
+function EventPicture({ event, href }: { event: Event; href: string }) {
+  const [failed, setFailed] = useState<string>();
+  const image = event.source?.imageDisplayPermitted === true ? eventHTTPS(event.source.officialImageUrl) : null;
+  // No proxying, generated substitute or signed/redirector-like URL. Only the
+  // explicitly approved image on the verified listing's own host is displayed.
+  if (!image || image === failed || new URL(image).host !== new URL(href).host || new URL(image).search || new URL(image).hash) return null;
+  return <img src={image} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
+    onError={() => setFailed(image)} className="aspect-[16/10] w-full object-cover" />;
+}
+
+function EventTags({ event, now }: { event: Event; now: number }) {
+  const club = event.organizerKind === "club" || event.category === "Clubs";
+  const happening = event.eventEndAt && Date.parse(event.eventStartAt) <= now && now < Date.parse(event.eventEndAt);
+  if (!club && !happening) return null;
+  return <div className="flex flex-wrap gap-2">
+    {club && <span className="cm-context-club rounded-full px-2.5 py-1 text-xs font-semibold">Club</span>}
+    {happening && <span className="rounded-full bg-[var(--app-urgent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--app-urgent)]">Happening now</span>}
+  </div>;
+}
+
+function EventWhenAndWhere({ event }: { event: Event }) {
+  const location = sharedEventText(event.location, 180);
+  const address = sharedEventText(event.address, 180);
+  return <p className="text-sm leading-relaxed text-[var(--app-text-secondary)]">
+    <time dateTime={event.eventStartAt}>{eventTime(event)}</time>
+    {location && <> · {location}</>}
+    {address && location.toLowerCase() !== address.toLowerCase() && <><br />{address}</>}
+  </p>;
+}
+
+function OfficialEventSheet({ event, href, now, close, save, saved, saveNotice }: {
+  event: Event; href: string; now: number; close: () => void; save?: () => void; saved: boolean; saveNotice: string;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const headingID = useId();
+  useEffect(() => {
+    const node = dialog.current;
+    if (node && !node.open) node.showModal();
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+  return <dialog ref={dialog} aria-labelledby={headingID} onClose={close}
+    className="fixed inset-x-0 bottom-0 top-auto m-auto mb-0 max-h-[85dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-[var(--app-border)] bg-[var(--app-surface)] p-0 text-[var(--app-text-primary)] backdrop:bg-black/55">
+    <div className="sticky top-0 z-10 flex justify-end bg-[var(--app-surface)] px-3 pt-1">
+      <button type="button" onClick={() => dialog.current?.close()} aria-label="Close event details"
+        className="min-h-11 min-w-11 rounded-full px-3 text-xl focus-visible:outline-2">×</button>
+    </div>
+    <EventPicture event={event} href={href} />
+    <div className="space-y-4 break-words p-5 pb-8">
+      <EventTags event={event} now={now} />
+      <h2 id={headingID} tabIndex={-1} ref={heading} className="text-2xl font-black leading-tight">{event.title}</h2>
+      <EventWhenAndWhere event={event} />
+      {event.description && <p className="text-base leading-relaxed">{sharedEventText(event.description, 6000)}</p>}
+      <PublicEventActions event={event} />
+      {save && <button type="button" aria-pressed={saved} onClick={save}
+        className="flex min-h-11 items-center gap-2 rounded-full border border-[var(--app-border)] px-4 font-semibold">
+        <span aria-hidden="true">{saved ? "♥" : "♡"}</span>{saved ? "Saved on this device" : "Save on this device"}
+      </button>}
+      <p role="status" className="sr-only">{saveNotice}</p>
+      <a href={href} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2">
+        {event.source?.sourceTitle ? `Original listing: ${event.source.sourceTitle}` : "Original listing"}
+      </a>
+    </div>
+  </dialog>;
 }
