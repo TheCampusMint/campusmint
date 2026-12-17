@@ -1,3 +1,4 @@
+import { catalogSearchLimit, catalogTextFilter, parseCatalogSearch } from "@/lib/events/catalogSearch";
 import { officialFeedPresentation } from "@/lib/events/officialFeedPresentation";
 import { classifyStoredCampusListing, isTexasAmCalendarListing } from "@/lib/events/listingQuality";
 import { NextResponse } from "next/server";
@@ -32,7 +33,10 @@ export async function GET(request: Request) {
     const { data: identity } = await supabase.from("profile_identities").select("university_id").eq("user_id", user.id).maybeSingle();
     const identityCampus = identity?.university_id as UniversityId | undefined;
     if (!identityCampus || !universities[identityCampus]) return NextResponse.json({ ok: true, events: [] }, { headers: { "Cache-Control": "private, no-store" } });
-    const requestedCampus = new URL(request.url).searchParams.get("universityId") as UniversityId | null;
+    const params = new URL(request.url).searchParams;
+    const requestedCampus = params.get("universityId") as UniversityId | null;
+    const search = parseCatalogSearch(params.get("search"));
+    if (params.has("search") && !search) return NextResponse.json({ ok: false, message: "Enter an event name, venue, or category." }, { status:400, headers:{"Cache-Control":"private, no-store"} });
     let campus = identityCampus;
     if (requestedCampus && requestedCampus !== identityCampus) {
       if (!universities[requestedCampus]) {
@@ -51,10 +55,25 @@ export async function GET(request: Request) {
       campus = requestedCampus;
     }
     const accessible = universities[campus].accessibleCampuses;
-    const { data, error } = await createSupabaseAdminClient().from("campus_events").select("id,title,brief_description,campus_id,category,timezone,starts_at,ends_at,location_name,address,city,latitude,longitude,organizer,audience,status,is_campus_mint_system_post,author_brand_id,author_user_id,source_kind,distance_from_campus_miles,source_name,source_url,source_event_id,source_updated_at,ingested_at,verified_at,image_url")
+    let query = createSupabaseAdminClient().from("campus_events").select("id,title,brief_description,campus_id,category,timezone,starts_at,ends_at,location_name,address,city,latitude,longitude,organizer,audience,status,is_campus_mint_system_post,author_brand_id,author_user_id,source_kind,distance_from_campus_miles,source_name,source_url,source_event_id,source_updated_at,ingested_at,verified_at,image_url")
       .in("campus_id", accessible).in("status", ["scheduled", "updated"])
       .or(`ends_at.gt.${new Date().toISOString()},and(ends_at.is.null,starts_at.gt.${new Date().toISOString()})`)
-      .order("starts_at", { ascending: true }).order("id", { ascending: true }).limit(campusEventReadLimit);
+       .order("starts_at", { ascending: true }).order("id", { ascending: true });
+    if (search) {
+      // Use only the same verified public system provenance that supports shared discovery.
+      query = query.in("source_kind", ["university","city","tourism","venue","trusted_public"])
+        .eq("is_campus_mint_system_post", true).not("verified_at", "is", null)
+        .is("author_user_id", null).is("author_brand_id", null);
+      if (search.intent === "text") {
+        for (const term of search.terms) query = query.or(catalogTextFilter(term));
+      } else if (search.intent === "food") {
+        // Nearby restaurant and café inventory is queried separately; this finds real
+        // listings with explicit dining or food-event metadata rather than guessing.
+        query = query.or(["food","dining","restaurant","coffee","café","cafe"].flatMap(term =>
+          ["title","location_name","category"].map(column => column+".ilike.*"+term+"*")).join(","));
+      }
+    }
+    const { data, error } = await query.limit(search?.intent === "outdoors" ? 1000 : campusEventReadLimit);
     if (error) throw error;
     const events: Event[] = officialFeedPresentation(data ?? []).flatMap((row): Event[] => {
       const quality = isTexasAmCalendarListing(row) ? classifyStoredCampusListing(row) : null;
@@ -76,7 +95,7 @@ export async function GET(request: Request) {
         source: { sourceTitle: row.source_name, sourceUrl: row.source_url ?? "", sourceType: sourceType(row.source_kind), sourceEventId: row.source_event_id, sourceUpdatedAt: row.source_updated_at, ingestedAt: row.ingested_at, verifiedAt: row.verified_at, officialImageUrl: row.image_url },
       }];
     });
-    return NextResponse.json({ ok: true, events }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ ok: true, events: search ? events.filter(event => search.intent !== "outdoors" || event.venueSetting === "outdoor").slice(0, catalogSearchLimit) : events }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return NextResponse.json({ ok: false, message: "Events are temporarily unavailable." }, { status: 503 });
   }

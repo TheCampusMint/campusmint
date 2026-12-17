@@ -1,3 +1,4 @@
+import { parseCatalogSearch, activeSearchEvent } from "@/lib/events/catalogSearch";
 import { WEB_FEED_PAGE_SIZE } from "@/lib/social/webFeedContinuum";
 import { decodeFeedCursor, encodeFeedCursor, type FeedPosition } from "@/lib/social/feedCursor";
 import { pickFeatured } from "@/lib/social/featuredPersonalization";
@@ -322,6 +323,7 @@ async function loadMintFeed(
   previewUniversityId: UniversityId | null = null,
   ranked = false,
   page: { author: string | null; before: FeedPosition | null; scope: string; size: number } | null = null,
+  eventSearch = false,
 ): Promise<{ mintz: Mint[]; authors: CampusMintUser[]; nextCursor?: string | null; featuredMintIds?: string[] }> {
   const { data: viewerIdentity, error: viewerError } = await admin.from("profile_identities")
     .select("user_id,university_id,verified_student")
@@ -378,7 +380,13 @@ async function loadMintFeed(
   const connectedIds = new Set<string>();
   (friendshipResult.data ?? []).forEach((row) => connectedIds.add(row.requester_id === viewerId ? row.addressee_id : row.requester_id));
   const memberOrganizationIds = new Set((membershipResult.data ?? []).map((row) => row.organization_id));
+  const searchEventEnds = eventSearch ? new Map((eventResult.data ?? []).map(row => [row.id, row])) : null;
+  const searchNow = Date.now();
   let visibleRows = (contentRows ?? []).filter((row) => {
+    if (searchEventEnds) {
+      const event = row.event_details_id ? searchEventEnds.get(row.event_details_id) : null;
+      if (row.post_type !== "event" || !event || !activeSearchEvent(event.event_start_at, event.event_end_at, searchNow)) return false;
+    }
     const mint = mintById.get(row.id);
     if (!mint || mint.archived_at || blockedIds.has(row.author_id)) return false;
     // Campus testing is a public browsing context, never another student's
@@ -644,6 +652,39 @@ export async function GET(request: Request) {
     const paged = searchParams.get("paged") === "1";
     if ((author !== null && !uuidPattern.test(author)) || ((author !== null || cursor !== null) && !paged) || (paged && ids)) {
       return json<MintFeedResponse>({ ok: false, message: "Invalid feed request." }, 400);
+    }
+    if (searchParams.has("search")) {
+      const search = parseCatalogSearch(searchParams.get("search"));
+      if (!search || paged || ids || author || cursor) return json<MintFeedResponse>({ ok: false, message: "Invalid event search." }, 400);
+      // Mintz do not have reliable outdoor metadata; don't infer it from caption text.
+      if (search.intent === "outdoors") return json<MintFeedResponse>({ ok: true, mintz: [], authors: [] });
+      const now = new Date().toISOString();
+      const base = () => admin.from("social_content").select("id,event_search:content_event_details!inner(id)")
+        .eq("kind", "mint").eq("post_type", "event").eq("status", "active")
+        .or(`expires_at.is.null,expires_at.gt.${now}`)
+        .or(`event_end_at.gt.${now},and(event_end_at.is.null,event_start_at.gt.${now})`, { referencedTable:"event_search" })
+        .order("created_at", {ascending:false}).order("id", {ascending:false}).limit(100);
+      const narrow = (q: ReturnType<typeof base>) => requestedCampus
+        ? q.in("university_id", universities[requestedCampus as UniversityId].accessibleCampuses) : q;
+      let captions = narrow(base()), details = narrow(base());
+      if (search.intent === "food") {
+        const terms = ["food","restaurant","cafe","café","coffee","dining"];
+        captions = captions.or(terms.map(term => `caption.ilike.*${term}*`).join(","));
+        details = details.or(terms.flatMap(term => ["title","description"].map(col => `${col}.ilike.*${term}*`)).join(","), { referencedTable:"event_search" });
+      } else {
+        for (const term of search.terms) {
+          captions = captions.ilike("caption", `%${term}%`);
+          details = details.or(`title.ilike.*${term}*,description.ilike.*${term}*`, { referencedTable:"event_search" });
+        }
+      }
+      const [captionMatches, detailMatches] = await Promise.all([captions, details]);
+      if (captionMatches.error || detailMatches.error) throw captionMatches.error ?? detailMatches.error;
+      const matched = [...new Set([...(captionMatches.data ?? []), ...(detailMatches.data ?? [])].map(row => row.id))];
+      if (!matched.length) return json<MintFeedResponse>({ ok: true, mintz: [], authors: [] });
+      // Candidate IDs are server-internal, never sent without normal block/privacy/
+      // membership/expiry checks in the existing Mint feed assembler.
+      const result = await loadMintFeed(admin, user.id, matched, requestedCampus as UniversityId | null, false, null, true);
+      return json<MintFeedResponse>({ ok: true, ...result });
     }
     const size = searchParams.get("pageSize") === String(WEB_FEED_PAGE_SIZE) && paged && !author ? WEB_FEED_PAGE_SIZE : 100;
     const ranked = !author && searchParams.get("ranked") === "1";

@@ -14,7 +14,7 @@ import type { Event } from "@/types/event";
 type MarketplaceState = ReturnType<typeof useMarketplace>;
 
 function EmptyResults({ query, category }: { query: string; category: UnifiedSearchState["category"] }) {
-  return <div className="rounded-3xl bg-[var(--app-surface)] p-12 text-center text-sm">{query.trim() ? "No matches" : category === "marketplace" ? "No items" : category === "food" ? "No places" : "No events"}</div>;
+  return <div className="rounded-3xl bg-[var(--app-surface)] p-12 text-center text-sm">{query.trim() ? category === "events" ? "No matches in the campus event directory" : "No matches" : category === "marketplace" ? "No items" : category === "food" ? "No places" : "No events"}</div>;
 }
 
 export function SearchDiscoveryResults({ state, candidates, theme, eventMoments, events, marketplace, viewerId, onOpen }: {

@@ -79,12 +79,12 @@ export function GlobalSearchOverlay({
       aria-label="Campus Mint Search"
       tabIndex={-1}
       onScroll={(event) => onScrollYChange(event.currentTarget.scrollTop)}
-      className={`cm-search-layer fixed inset-0 z-[80] overflow-y-auto bg-[var(--app-background)] ${
+      className={`cm-search-layer fixed inset-0 z-[80] overflow-y-auto bg-[var(--app-surface)] ${
         closing ? "is-closing" : ""
       }`}
       style={{
         backgroundImage:
-          "radial-gradient(circle at 82% 0%, color-mix(in srgb, var(--app-accent-soft) 70%, transparent), transparent 30%)",
+          "radial-gradient(ellipse at 50% 0%, var(--app-accent-soft), transparent 68%), linear-gradient(var(--app-surface-elevated), var(--app-surface))",
       }}
     >
       <header className="sticky top-0 z-20 border-b border-[var(--app-border)] bg-[color-mix(in_srgb,var(--app-surface)_88%,transparent)] backdrop-blur-xl">

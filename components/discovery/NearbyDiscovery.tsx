@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState } from "react";
+import { foodSearchIntent, matchesSearchVenue, venueSearchIntent } from "@/lib/search/searchIntent";
 import { cuisines, type Coordinates, type Cuisine, type NearbyItem } from "@/lib/discovery/nearby";
 import { sharePublicItem } from "@/lib/sharing/share";
 import { fetchPlaceJson, refreshPlaceSession, requestPlaceSession } from "@/lib/providers/places/session";
@@ -9,10 +10,14 @@ import { usePlaceData } from "@/hooks/usePlaceData";
 
 type DiscoveryResult = { items: NearbyItem[]; configured?: boolean; partial?: boolean };
 const interactive = "rounded-full px-2 py-2 text-sm text-[var(--app-accent)] focus-visible:outline-2 focus-visible:outline-offset-2";
-export function NearbyDiscovery({ kind, origin, revision, query, sessionKey }: { kind: "food" | "events"; origin: Coordinates; revision: number; query: string; sessionKey: string }) {
+export function NearbyDiscovery({ kind, origin, revision, query, sessionKey, excludeEventIds, supplemental = false }: { kind: "food" | "events"; origin: Coordinates; revision: number; query: string; sessionKey: string; excludeEventIds?: ReadonlySet<string>; supplemental?: boolean }) {
   const [cuisine, setCuisine] = useState<Cuisine>("All");
+  const [manualCuisineFor, setManualCuisineFor] = useState<string | null>(null);
+  const alias = kind === "food" ? foodSearchIntent(query) : null;
+  const effectiveCuisine = manualCuisineFor === query ? cuisine : alias ?? cuisine;
+  const filterTerm = alias ? "" : query.trim().toLowerCase();
   const [state, setState] = useState<{ key: string; items: NearbyItem[]; message: string; partial?: boolean }>({ key: "", items: [], message: "" });
-  const key = `search:${kind}:${origin.latitude}:${origin.longitude}:${cuisine}:${revision}`;
+  const key = `search:${kind}:${origin.latitude}:${origin.longitude}:${effectiveCuisine}:${revision}`;
   const scopedKey = `${sessionKey}:${key}`;
   const [now, setNow] = useState(0);
   useEffect(() => { if (kind !== "events") return; const timer = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(timer); }, [kind]);
@@ -20,22 +25,27 @@ export function NearbyDiscovery({ kind, origin, revision, query, sessionKey }: {
   const [notice, setNotice] = useState("");
   useEffect(() => {
     let active = true;
-    const parameters = new URLSearchParams({ kind, lat: String(origin.latitude), lng: String(origin.longitude), cuisine });
+    const parameters = new URLSearchParams({ kind, lat: String(origin.latitude), lng: String(origin.longitude), cuisine: effectiveCuisine });
     requestPlaceSession(sessionKey, key, () => fetchPlaceJson<DiscoveryResult>(`/api/discovery/nearby?${parameters}`)).then(data => {
       if (!active) return;
       setNow(Date.now());
       setState({ key: scopedKey, items: data.items ?? [], message: data.configured === false ? "Nearby food is coming soon" : "", partial: data.partial });
     }).catch(error => { if (active) setState({ key: scopedKey, items: [], message: error.message }); });
     return () => { active = false; };
-  }, [key, scopedKey, kind, sessionKey, origin.latitude, origin.longitude, cuisine, retry]);
+  }, [key, scopedKey, kind, sessionKey, origin.latitude, origin.longitude, effectiveCuisine, retry]);
   function refresh() { refreshPlaceSession(sessionKey, key); setRetry(n => n + 1); }
-  const items = state.key === scopedKey ? state.items.filter(i => `${i.title} ${i.address} ${i.description}`.toLowerCase().includes(query.trim().toLowerCase())) : [];
+  const venue = kind === "events" ? venueSearchIntent(query) : null;
+  const items = state.key === scopedKey ? state.items.filter(item =>
+    !excludeEventIds?.has(item.id) && (venue ? matchesSearchVenue(item, query) :
+      (item.title + " " + item.address + " " + item.description).toLowerCase().includes(filterTerm))) : [];
+  if (supplemental && state.key === scopedKey && !state.message && !state.partial && !items.length) return null;
   return <section className="space-y-4">
-    {kind === "food" && <div aria-label="Cuisine" className="flex gap-2 overflow-x-auto pb-1">{cuisines.map(c => <button key={c} onClick={() => setCuisine(c)} aria-pressed={cuisine === c} className="cm-choice-control shrink-0 rounded-full px-3 py-2 text-sm"><span className="cm-choice-highlight">{c}</span></button>)}</div>}
+    {supplemental && <h2 className="px-1 text-lg font-black text-[var(--app-text-primary)]">More nearby events</h2>}
+    {kind === "food" && <div aria-label="Cuisine" className="flex gap-2 overflow-x-auto pb-1">{cuisines.map(c => <button key={c} onClick={() => { setCuisine(c); setManualCuisineFor(query); }} aria-pressed={effectiveCuisine === c} className="cm-choice-control shrink-0 rounded-full px-3 py-2 text-sm"><span className="cm-choice-highlight">{c}</span></button>)}</div>}
     <div className="flex justify-end"><button onClick={refresh} className={interactive}>Refresh</button></div>
     {state.key !== scopedKey ? <p role="status" className="py-12 text-center text-sm">Finding nearby…</p> : state.message ? <div role="status" className="py-12 text-center text-sm">{state.message}{!state.message.includes("coming soon") && <button className={interactive} onClick={refresh}>Retry</button>}</div> : !items.length ? <p className="rounded-3xl bg-[var(--app-surface)] py-12 text-center text-sm">{query.trim() ? "No matches" : kind === "events" ? "No events" : "No places"}</p> : null}
     {state.partial && <p role="status" className="text-xs text-[var(--app-text-secondary)]">Some events couldn’t load. <button onClick={refresh} className={interactive}>Retry</button></p>}
-    <div className="grid gap-4 sm:grid-cols-2">{items.map(item => <NearbyCard key={item.id} item={item} kind={kind} now={now} sessionKey={sessionKey} onShare={async () => setNotice(await sharePublicItem(item.title, `/share/event/${encodeURIComponent(item.id)}`))} />)}</div>
+    <div className="grid gap-4">{items.map(item => <NearbyCard key={item.id} item={item} kind={kind} now={now} sessionKey={sessionKey} onShare={async () => setNotice(await sharePublicItem(item.title, `/share/event/${encodeURIComponent(item.id)}`))} />)}</div>
     {notice && <p role="status" className="text-sm text-[var(--app-accent)]">{notice}</p>}
   </section>;
 }
