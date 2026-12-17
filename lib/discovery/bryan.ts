@@ -1,4 +1,5 @@
 import "server-only";
+import { classifyCampusListing } from "../events/listingQuality";
 import { bryanDates } from "./sourceDates";
 import { insideNearby, listingLocality, safeWebUrl, type Coordinates, type NearbyItem } from "./nearby";
 const ROOT = "https://www.destinationbryan.com";
@@ -21,7 +22,12 @@ export async function bryanEvent(slug: string): Promise<NearbyItem | null> {
       const longitude = Number(page.match(/data-marker-lng="(-?\d+(?:\.\d+)?)"/)?.[1]);
       if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || typeof event.name !== "string" || !Number.isFinite(Date.parse(event.startDate))) continue;
       const address = event.location?.address;
-      return { ...listingLocality(address?.addressLocality, address?.addressRegion, address?.addressCountry), id: `bryan:${slug}`, title: event.name, description: String(event.description ?? "").replace(/<[^>]*>/g, "").slice(0,240),
+      const description = String(event.description ?? "").replace(/<[^>]*>/g, "").slice(0,240);
+      const quality = classifyCampusListing({title: event.name, description, location: event.location?.name, startsAt: event.startDate});
+      if (quality.decision !== "publish") continue;
+      return { ...listingLocality(address?.addressLocality, address?.addressRegion, address?.addressCountry),
+        listingKind: quality.listingKind, organizerKind: quality.organizerKind, venueSetting: quality.venueSetting, category: quality.category,
+        id: `bryan:${slug}`, title: event.name, description,
         address: [address?.streetAddress,address?.addressLocality,address?.addressRegion].filter(Boolean).join(", "),
         latitude,longitude,timeZone:"America/Chicago",...bryanDates(event.startDate,event.endDate,page.match(/<p class="detail__subheading">([\s\S]*?)<\/p>/)?.[1] ?? ""),
         image:safeWebUrl(typeof event.image === "string" ? event.image : event.image?.url,ROOT),source:"Destination Bryan",sourceUrl:url,website:url };
