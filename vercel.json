@@ -1,7 +1,14 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
-    { "path": "/api/events/refresh", "schedule": "17 6 * * *" },
     { "path": "/api/sports/refresh", "schedule": "37 6 * * *" },
     { "path": "/api/security/cleanup", "schedule": "47 6 * * *" }
-  ]
+  ],
+  "schedules": {
+    "campus-event-refresh": {
+      "schedule": "*/30 * * * *",
+      "path": "/api/events/refresh",
+      "requestMethod": "GET"
+    }
+  }
 }

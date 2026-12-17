@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { EventCategory } from "../../../types/event.ts";
+import { texasCalendarRanges } from "../refreshWindow.ts";
 import type { DiscoveredEvent } from "../systemEventIngestion.ts";
 import type { EventSourceAdapter } from "./types.ts";
 
@@ -130,11 +131,27 @@ export const texasAmCalendarAdapter: EventSourceAdapter = {
   automation: "enabled",
   async fetchEvents({ startsAt, endsAt }) {
     const params = new URLSearchParams({ start: startsAt.toISOString().slice(0, 10), end: endsAt.toISOString().slice(0, 10), pp: "100" });
-    const response = await fetch(`https://calendar.tamu.edu/api/2/events?${params}`, { headers: { Accept: "application/json", "User-Agent": "CampusMintEventIndexer/1.0" }, next: { revalidate: 21_600 }, signal: AbortSignal.timeout(8_000) });
+    const response = await fetch(`https://calendar.tamu.edu/api/2/events?${params}`, { headers: { Accept: "application/json", "User-Agent": "CampusMintEventIndexer/1.0" }, next: { revalidate: 900 }, redirect: "error", signal: AbortSignal.timeout(7_000) });
     if (response.status === 404 || response.status === 410) {
-      const fallback = await fetch("https://calendar.tamu.edu/live/json/events", { headers: { Accept: "application/json", "User-Agent": "CampusMintEventIndexer/1.0" }, next: { revalidate: 21_600 }, signal: AbortSignal.timeout(8_000) });
-      if (!fallback.ok) throw new Error(`Texas A&M LiveWhale calendar returned ${fallback.status}.`);
-      return normalizeTexasAmLiveWhalePayload(await readCalendarJson(fallback), startsAt, endsAt);
+      const windows = texasCalendarRanges(startsAt, endsAt);
+      const result = new Map<string, DiscoveredEvent>();
+      for (let index = 0; index < windows.length; index += 3) {
+        const sections = await Promise.all(windows.slice(index, index + 3).map(async range => {
+          const url = `https://calendar.tamu.edu/live/json/events/start_date/${range.start}/end_date/${range.end}/max/1000`;
+          const fallback = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "CampusMintEventIndexer/1.0" },
+            next: { revalidate: range.revalidate }, redirect: "error", signal: AbortSignal.timeout(7_000) });
+          if (!fallback.ok) throw new Error(`Texas A&M LiveWhale calendar returned ${fallback.status}.`);
+          const payload = await readCalendarJson(fallback);
+          if (Array.isArray(payload) && payload.length >= 1000) throw new Error("Texas A&M calendar window reached its source cap.");
+          return normalizeTexasAmLiveWhalePayload(payload, startsAt, endsAt);
+        }));
+        for (const row of sections.flat()) {
+          const id = row.source.sourceEventId;
+          const previous = id ? result.get(id) : undefined;
+          if (id && (!previous || row.eventStartAt < previous.eventStartAt)) result.set(id, row);
+        }
+      }
+      return [...result.values()];
     }
     if (!response.ok) throw new Error(`Texas A&M calendar returned ${response.status}.`);
     const payload: unknown = await readCalendarJson(response);
