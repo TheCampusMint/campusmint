@@ -23,9 +23,11 @@ test("official fallback preserves occurrence identity and rejects duplicates, un
 });
 test("real adapter falls back only when Localist route is missing and rejects malformed data", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async (url) =>
-    url.endsWith("/live/json/events") ? Response.json([row]) : new Response(null,{status:404}));
+    String(url).includes("/live/json/events/start_date/") ? Response.json([row]) : new Response(null,{status:404}));
   assert.equal((await texasAmCalendarAdapter.fetchEvents({startsAt,endsAt})).length,1);
-  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(fetch.mock.callCount(), 3);
+  assert.match(fetch.mock.calls[1].arguments[0], /start_date\/2026-12-14\/end_date\/2026-12-28\/max\/1000$/);
+  assert.match(fetch.mock.calls[2].arguments[0], /start_date\/2026-12-28\/end_date\/2026-12-31\/max\/1000$/);
   fetch.mock.mockImplementation(async () => new Response(null,{status:503}));
   await assert.rejects(texasAmCalendarAdapter.fetchEvents({startsAt,endsAt}), /503/);
   fetch.mock.mockImplementation(async () => Response.json({notEvents:[]}));
