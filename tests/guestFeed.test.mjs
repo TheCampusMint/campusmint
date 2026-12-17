@@ -36,3 +36,12 @@ test("guest output rejects private, unverified, transit, non-official and stale 
     {title:"Transit Service Ends Early"}
   ]) assert.equal(publicGuestEvent({...row,...patch},now),null,JSON.stringify(patch));
 });
+
+test("public guest calendar safely downloads exact timing without fabricating an end", async () => {
+  const { publicEventCalendar } = await import("../lib/events/publicEventCalendar.ts");
+  const calendar = publicEventCalendar(publicGuestEvent({...row,title:"Early Run\r\nEND:VEVENT",address:"Lake Bryan, TX"},now),"2027-01-05T00:00:00Z");
+  assert.match(calendar,/DTSTART:20270105T160000Z/);
+  assert.doesNotMatch(calendar,/DTEND:/);
+  assert.match(calendar,/LOCATION:Lake Bryan\\, TX/);
+  assert.equal(calendar.split("\r\n").filter(line => line === "END:VEVENT").length,1);
+});

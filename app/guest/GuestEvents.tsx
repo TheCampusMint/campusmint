@@ -1,5 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { publicEventCalendar } from "@/lib/events/publicEventCalendar";
+import { sharePublicItem } from "@/lib/sharing/share";
 import type { PublicGuestEvent } from "@/lib/events/guestFeed";
 import { directionsForEvent, formatSharedEventTime } from "@/lib/events/publicEventShare";
 
@@ -14,6 +17,9 @@ function milesFrom(viewer: { latitude: number; longitude: number } | null, event
 
 export function GuestEvents() {
   const [attempt, tryAgain] = useState(0);
+  const [lessMotion, setLessMotion] = useState(false);
+  const reduceMotion = useReducedMotion(lessMotion);
+  const [shareNotice, setShareNotice] = useState("");
   const [point, setPoint] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locationState, setLocationState] = useState<"request" | "working" | "unavailable">("request");
   function locate() {
@@ -40,13 +46,16 @@ export function GuestEvents() {
   if (!state.events.length) return <p>No upcoming public listings in College Station right now.</p>;
   const displayed = state.events.map(event => ({ event, distance: milesFrom(point, event) }));
   if (point) displayed.sort((left, right) => (left.distance ?? Infinity) - (right.distance ?? Infinity));
-  return <>
+  return <div data-reduced-motion={reduceMotion} className="cm-themed-portal">
+  <label className="mb-3 flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={lessMotion} onChange={event => setLessMotion(event.target.checked)} /> Reduce motion for this visit</label>
+  <p role="status" className="text-sm">{shareNotice}</p>
   {!point && locationState !== "unavailable" && <button type="button" className="mb-3 min-h-11 rounded-full border border-[var(--app-border)] px-4 text-sm font-semibold" disabled={locationState === "working"} onClick={locate}>
     {locationState === "working" ? "Finding location…" : "Show distance from me"}
   </button>}
   <ul className="list-none space-y-3">
     {displayed.map(({event, distance}) => {
       const directions = directionsForEvent(event);
+      const calendar = publicEventCalendar(event);
       return <li key={event.id} className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-4">
         <article className="space-y-2">
           <h2 className="text-lg font-bold">{event.title}</h2>
@@ -55,10 +64,12 @@ export function GuestEvents() {
           {distance !== null && <p className="text-xs text-[var(--app-text-secondary)]">{distance < .5 ? "<1" : Math.round(distance)} mi from you</p>}
           <div className="flex flex-wrap gap-3 text-sm underline">
             <a className="py-2" href={event.sourceUrl} rel="noreferrer">Official listing<span className="sr-only">: {event.title}</span></a>
+            <button className="min-h-11 underline" type="button" onClick={async () => setShareNotice(await sharePublicItem(event.title, `/share/event/${encodeURIComponent(event.id)}`))}>Share<span className="sr-only"> {event.title}</span></button>
+            {calendar && <a className="py-2" download="campusmint-event.ics" href={`data:text/calendar;charset=utf-8,${encodeURIComponent(calendar)}`}>Calendar<span className="sr-only">: {event.title}</span></a>}
             {directions && <a className="py-2" href={directions.google} rel="noreferrer">Directions<span className="sr-only"> to {event.title}</span></a>}
           </div>
         </article>
       </li>;
     })}
-  </ul></>;
+  </ul></div>;
 }

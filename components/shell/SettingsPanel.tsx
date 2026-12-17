@@ -18,7 +18,7 @@ import { useModalLayer } from "@/hooks/useModalLayer";
 import { InfoRow, SelectRow, ToggleRow } from "@/components/shell/SettingsControls";
 import { CloseButton } from "@/components/ui/CloseButton";
 import { profileVisibilityOptions, type CampusMintUser, type ProfilePrivacyField, type ProfileVisibility } from "@/types/profile";
-import type { AppearanceAccentSource, AppearanceScheme, ContentPreferences, NotificationPreferences } from "@/types/preferences";
+import type { AppearanceScheme, ContentPreferences, NotificationPreferences } from "@/types/preferences";
 
 type SettingsCategory = "appearance" | "privacy" | "notifications" | "content" | "safety" | "account" | "help";
 
@@ -27,6 +27,7 @@ type SettingsPanelProps = {
   theme: UniversityTheme;
   profiles: ProfilesState;
   preferenceState: AppPreferencesState;
+  hasVerifiedSchoolAccent: boolean;
   personalization: FeedPersonalizationState;
   onOpenProfile: () => void;
   onApplyCreator: () => void;
@@ -47,15 +48,11 @@ const schemeChoices: Array<{ id: AppearanceScheme; label: string; detail: string
   { id: "light", label: "Light", detail: "Bright surfaces" },
   { id: "dark", label: "Dark", detail: "Low-light surfaces" },
   { id: "colorful", label: "Colorful", detail: "Color with meaning" },
-];
-
-const accentChoices: Array<{ id: AppearanceAccentSource; label: string }> = [
-  { id: "brand", label: "Campus Mint" },
-  { id: "campus", label: "School" },
-  { id: "curated", label: "Custom tint" },
+  { id: "seasonal", label: "Seasonal", detail: "Colors for the season" },
 ];
 
 function schemePreviewStyle(scheme: AppearanceScheme) {
+  if (scheme === "seasonal") return { background: "linear-gradient(115deg,#d0dfce 25%,#ecd9ac 25%,#ecd9ac 50%,#dec1ac 50%,#dec1ac 75%,#c6d9ed 75%)" };
   if (scheme === "colorful") return { background: "linear-gradient(115deg,#b74346 33%,#a85a20 33%,#a85a20 66%,#287650 66%)" };
   return scheme === "dark"
     ? { background: "linear-gradient(135deg,#0a0a0a 50%,#242424 50%)" }
@@ -66,7 +63,7 @@ function visibilityOptions() {
   return profileVisibilityOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>);
 }
 
-export function SettingsPanel({ viewer, theme, profiles, preferenceState, personalization, onOpenProfile, onApplyCreator, onClose }: SettingsPanelProps) {
+export function SettingsPanel({ viewer, theme, profiles, preferenceState, hasVerifiedSchoolAccent, personalization, onOpenProfile, onApplyCreator, onClose }: SettingsPanelProps) {
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>("appearance");
   const [closing, setClosing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -186,7 +183,7 @@ export function SettingsPanel({ viewer, theme, profiles, preferenceState, person
       <div>
         <h3 className="text-lg font-black text-slate-950">Appearance</h3>
 
-        <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
           {schemeChoices.map((choice) => (
             <button key={choice.id} type="button" aria-pressed={preferences.appearance.scheme === choice.id} onClick={() => updateAppearance({ scheme: choice.id })} className="cm-choice-control rounded-3xl p-3 text-left transition active:scale-[0.98]">
               <span aria-hidden="true" className="block h-12 rounded-full" style={schemePreviewStyle(choice.id)} />
@@ -205,11 +202,12 @@ export function SettingsPanel({ viewer, theme, profiles, preferenceState, person
         </div> : <div className="mt-6">
           <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Accent source</p>
           <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
-            {accentChoices.map((choice) => (
-              <button key={choice.id} type="button" onClick={() => updateAppearance({ accentSource: choice.id })} aria-pressed={preferences.appearance.accentSource === choice.id} className="cm-choice-control inline-flex min-h-11 max-w-full items-center rounded-full text-xs font-bold">
-                <span className="cm-choice-highlight">{choice.label}</span>
-              </button>
-            ))}
+            <button type="button" onClick={() => updateAppearance({ accentSource: "brand" })} aria-pressed={preferences.appearance.accentSource !== "curated"} className="cm-choice-control inline-flex min-h-11 max-w-full items-center rounded-full text-xs font-bold">
+              <span className="cm-choice-highlight">{hasVerifiedSchoolAccent ? "Campus Mint" : "Default"}</span>
+            </button>
+            <button type="button" onClick={() => updateAppearance({ accentSource: "curated" })} aria-pressed={preferences.appearance.accentSource === "curated"} className="cm-choice-control inline-flex min-h-11 max-w-full items-center rounded-full text-xs font-bold">
+              <span className="cm-choice-highlight">Custom tint</span>
+            </button>
           </div>
           <p className="mt-5 text-xs font-black uppercase tracking-[0.16em] text-slate-500">Custom tint</p>
           <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1">

@@ -81,3 +81,29 @@ test("saved Colorful keeps the previous accent for switching back, with safe leg
   assert.deepEqual(normalizeAppPreferences({ appearance: { scheme: "bogus", accentSource: "invalid", tint: null } }).appearance, defaultAppPreferences.appearance);
   assert.deepEqual(normalizeAppPreferences(null), defaultAppPreferences);
 });
+
+test("new preferences default to Seasonal without replacing explicit Light, Dark or custom tints", () => {
+  assert.equal(defaultAppPreferences.appearance.scheme,"seasonal");
+  const saved = {scheme:"light",accentSource:"curated",tint:"warm-gray"};
+  assert.deepEqual(normalizeAppPreferences({appearance:saved}).appearance,saved);
+  assert.equal(normalizeAppPreferences({appearance:{scheme:"dark",accentSource:"campus"}}).appearance.scheme,"dark");
+});
+
+test("Seasonal follows device surfaces while verified school and neutral Default accents remain separate", () => {
+  const prefs={scheme:"seasonal",accentSource:"brand",tint:"slate"};
+  const july = new Date(2027,6,1,12), january = new Date(2027,0,1,12);
+  const school = getAppearanceTokens(prefs,universities.tamu,"light",july);
+  const neutral = getAppearanceTokens(prefs,null,"light",july);
+  assert.equal(school.accent,universities.tamu.primary);
+  assert.equal(neutral.accent,"#5b6069");
+  assert.notEqual(neutral.background,getAppearanceTokens(prefs,null,"light",january).background);
+  for(const appearance of ["light","dark"]) {
+    for(const date of [july,january]) {
+      const result=getAppearanceTokens(prefs,null,appearance,date);
+      assert.equal(result.colorScheme,appearance);
+      for(const bg of [result.background,result.surface,result.surfaceElevated,result.accentSoft,result.accentContrast])
+        assert.ok(contrast(result.accent,bg)>=4.5);
+    }
+  }
+  assert.notEqual(getAppearanceTokens({...prefs,accentSource:"curated",tint:"forest"},null,"light",july).accent,neutral.accent);
+});

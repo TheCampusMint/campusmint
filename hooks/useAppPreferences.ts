@@ -7,7 +7,7 @@ import type { AppPreferences, AppearancePreferences, ContentPreferences, Notific
 export const APP_PREFERENCES_STORAGE_KEY = "campusmint.preferences.v1";
 
 export const defaultAppPreferences: AppPreferences = {
-  appearance: { scheme: "light", accentSource: "campus", tint: "slate" },
+  appearance: { scheme: "seasonal", accentSource: "brand", tint: "slate" },
   notifications: {
     sounds: true,
     messages: true,
@@ -36,8 +36,8 @@ export function normalizeAppPreferences(value: unknown): AppPreferences {
   };
   const { mode: legacyMode, scheme, accentSource, tint } = parsed.appearance ?? {};
   const migratedAppearance: AppearancePreferences = {
-    scheme: scheme && ["light", "dark", "colorful"].includes(scheme)
-      ? scheme : (legacyMode === "dark" ? "dark" : "light"),
+    scheme: scheme && ["light", "dark", "colorful", "seasonal"].includes(scheme)
+      ? scheme : (legacyMode === "dark" ? "dark" : legacyMode ? "light" : "seasonal"),
     accentSource: accentSource && ["brand", "campus", "curated"].includes(accentSource)
       ? accentSource
       : legacyMode === "campus" ? "campus"

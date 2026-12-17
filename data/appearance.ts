@@ -194,18 +194,33 @@ export const colorfulPalette = {
   dark: { urgent: "#ee9697", discovery: "#e8ad78", personal: "#79c39d" },
 } as const;
 
-export function getAppearanceTokens(preferences: AppearancePreferences, university: UniversityTheme, systemScheme: SurfaceScheme = "light"): AppearanceTokens {
-  const scheme = preferences.scheme === "colorful" ? systemScheme : preferences.scheme;
-  const base = scheme === "dark"
-    ? campusMintDarkTokens
-    : campusMintLightTokens;
+const seasonalSurfaceColors = {
+  spring: "#719a73", summer: "#c98e44", autumn: "#b57455", winter: "#698bb2",
+} as const;
+
+function seasonColor(date: Date) {
+  const month = date.getMonth() + 1;
+  return seasonalSurfaceColors[month >= 3 && month <= 5 ? "spring" :
+    month >= 6 && month <= 8 ? "summer" : month >= 9 && month <= 11 ? "autumn" : "winter"];
+}
+
+// The resolver takes a real school only from the authenticated shell. A null
+// school (guest/non-student/unsupported) can never inherit the product maroon.
+export function getAppearanceTokens(preferences: AppearancePreferences, university: UniversityTheme | null, systemScheme: SurfaceScheme = "light", date = new Date()): AppearanceTokens {
+  const scheme = preferences.scheme === "colorful" || preferences.scheme === "seasonal" ? systemScheme : preferences.scheme;
+  const surfaces = scheme === "dark" ? campusMintDarkTokens : campusMintLightTokens;
+  const seasonal = preferences.scheme === "seasonal";
+  const color = seasonColor(date);
+  const base = seasonal ? {
+    ...surfaces,
+    background: mixHex(color, surfaces.background, scheme === "dark" ? .09 : .05),
+    surfaceElevated: mixHex(color, surfaces.surfaceElevated, scheme === "dark" ? .12 : .07),
+  } : surfaces;
   const configuredAccent = preferences.scheme === "colorful"
     ? colorfulPalette[scheme].personal
-    : preferences.accentSource === "campus"
-    ? university.primary
     : preferences.accentSource === "curated"
       ? (curatedTints.find((tint) => tint.id === preferences.tint) ?? curatedTints[0]).preview
-      : base.accent;
+      : university?.primary ?? (scheme === "dark" ? "#b1b5bd" : "#5b6069");
   const accent = semanticColor(configuredAccent, base);
   const colors = preferences.scheme === "colorful" ? colorfulPalette[scheme] : {
     urgent: configuredAccent, discovery: configuredAccent, personal: configuredAccent,

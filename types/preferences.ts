@@ -1,4 +1,4 @@
-export const appearanceSchemes = ["light", "dark", "colorful"] as const;
+export const appearanceSchemes = ["light", "dark", "colorful", "seasonal"] as const;
 export type AppearanceScheme = (typeof appearanceSchemes)[number];
 export type SurfaceScheme = "light" | "dark";
 

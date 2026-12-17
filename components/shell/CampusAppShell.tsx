@@ -51,6 +51,7 @@ import {
   type UniversityId,
   getAccountConfiguredUniversityId,
   getAccountUniversityDisplayTheme,
+  universities,
 } from "@/data/universities";
 import { useAppPreferences } from "@/hooks/useAppPreferences";
 import { useSystemColorScheme } from "@/hooks/useSystemColorScheme";
@@ -562,15 +563,19 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
   const configuredUniversityId =
     getAccountConfiguredUniversityId(viewer.account);
 
+  const verifiedSchoolAccent = sessionStatus === "student" && viewer.account.role === "student" &&
+    viewer.account.verifiedStudent && !campusPreviewActive && !developerUniversityOverride && configuredUniversityId
+    ? universities[configuredUniversityId] : null;
+  const signedInAppearance = sessionStatus === "student" || sessionStatus === "brand" || sessionStatus === "creator";
   const systemColorScheme = useSystemColorScheme();
   const appearanceTokens = useMemo(
     () =>
       getAppearanceTokens(
-        preferenceState.preferences.appearance,
-        campusTheme,
+        signedInAppearance ? preferenceState.preferences.appearance : { scheme: "light", accentSource: "brand", tint: "slate" },
+        verifiedSchoolAccent,
         systemColorScheme,
       ),
-    [preferenceState.preferences.appearance, campusTheme, systemColorScheme],
+    [preferenceState.preferences.appearance, verifiedSchoolAccent, signedInAppearance, systemColorScheme],
   );
 
   // Legacy feature controls consume this palette; university identity stays in campusTheme.
@@ -2060,6 +2065,7 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
           theme={theme}
           profiles={profiles}
           preferenceState={preferenceState}
+          hasVerifiedSchoolAccent={verifiedSchoolAccent !== null}
           personalization={personalization}
           onOpenProfile={() => openProfile(viewer.account.id)}
           onApplyCreator={() => setCreatorApplicationOpen(true)}
