@@ -15,10 +15,18 @@ const loadPublicEvent = cache(async (raw: string) => {
   try { id = decodeURIComponent(raw); } catch { return null; }
   if (id.startsWith("bryan:")) return bryanEvent(id.slice(6));
   if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) return null;
-  const result = await createSupabaseAdminClient().from("campus_events").select("id,title,brief_description,address,location_name,city,latitude,longitude,timezone,starts_at,ends_at,source_name,source_url,source_kind,organizer").eq("id", id)
-    .in("status", ["scheduled", "updated"]).in("source_kind", publicEventSources).maybeSingle();
+  const result = await createSupabaseAdminClient().from("campus_events").select("id,title,brief_description,address,location_name,city,latitude,longitude,timezone,starts_at,ends_at,source_name,source_url,source_kind,organizer,audience").eq("id", id)
+    .in("status", ["scheduled", "updated"]).in("source_kind", publicEventSources)
+    .eq("is_campus_mint_system_post", true).not("verified_at", "is", null)
+    .is("author_user_id", null).is("author_brand_id", null).maybeSingle();
   const row = result.data;
-  if (result.error || !row || (isTexasAmCalendarListing(row) && classifyStoredCampusListing(row).decision !== "publish")) return null;
+  if (result.error || !row) return null;
+  const officialCampus = isTexasAmCalendarListing(row);
+  const audience = row.audience?.trim().toLowerCase();
+  const publicAudience = audience === "public" || audience === "open to the public" ||
+    audience === "general public" || audience === "everyone" ||
+    (officialCampus && audience === "campus community");
+  if (!publicAudience || (officialCampus && classifyStoredCampusListing(row).decision !== "publish")) return null;
   return eventItem(row);
 });
 
