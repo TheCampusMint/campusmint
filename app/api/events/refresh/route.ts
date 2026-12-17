@@ -4,7 +4,7 @@ import { universities } from "@/data/universities";
 import { getEventDistanceFromCampus, isEventInsideCampusRadius } from "@/lib/events/geography";
 import { getAutomatedEventSourceAdapters } from "@/lib/events/providers/registry";
 import { eventWriteRequired, officialEventSourceUrl, scheduledRefreshStatus } from "@/lib/events/refreshWindow";
-import { consumeRateLimit, validCronSecret } from "@/lib/security/server";
+import { auditSecurityEvent, consumeRateLimit, validCronSecret } from "@/lib/security/server";
 import { findEquivalentEvent, type DiscoveredEvent } from "@/lib/events/systemEventIngestion";
 import { createSupabaseAdminClient, hasSupabaseServerConfig } from "@/lib/supabase/server";
 import type { Event } from "@/types/event";
@@ -99,6 +99,9 @@ export async function GET(request: Request) {
       }
     }
     const status = scheduledRefreshStatus(report);
+    // Operational success can be checked even when the calendar did not
+    // change. Never store credentials, provider payloads or account identity.
+    await auditSecurityEvent("events.official-refresh", status === 200 ? "allowed" : "error");
     console.info(JSON.stringify({ kind: "official_events_refresh", ok: status === 200, report }));
     return json({ ok: status === 200, refreshedAt: now.toISOString(), report }, status);
   } catch {
