@@ -1,3 +1,4 @@
+import { curatedLocalEvents } from "../discovery/curatedLocalEvents.ts";
 import { classifyStoredCampusListing, isTexasAmCalendarListing } from "./listingQuality.ts";
 import { eventHTTPS, sharedEventText } from "./publicEventShare.ts";
 export const guestCampus = "tamu";
@@ -52,4 +53,20 @@ export function publicGuestEvent(row: GuestRow, now: number) {
     latitude: hasCoordinates ? lat : null, longitude: hasCoordinates ? lng : null,
   };
 }
-export type PublicGuestEvent = NonNullable<ReturnType<typeof publicGuestEvent>>;
+export type PublicGuestEvent = NonNullable<ReturnType<typeof publicGuestEvent>> & { sourceScope?: "local" };
+
+/// Editorial public community listings only. No nearby API, account lookup or
+/// physical viewer coordinates are reused to produce this separate projection.
+export function publicGuestLocalEvents(now: number): PublicGuestEvent[] {
+  if (!Number.isFinite(now)) return [];
+  return curatedLocalEvents({ latitude: 30.63, longitude: -96.34 }, now).flatMap(row => {
+    const sourceUrl = eventHTTPS(row.sourceUrl);
+    const startsAt = date(row.startsAt);
+    if (!sourceUrl || !startsAt) return [];
+    return [{ id: row.id, title: row.title, description: row.description, location: row.address,
+      address: row.address, startsAt, endsAt: date(row.endsAt), timeZone: "America/Chicago",
+      city: row.city ?? null, latitude: row.latitude, longitude: row.longitude,
+      sourceName: row.source, sourceUrl, sourceScope: "local", listingKind: "event",
+      venueSetting: row.venueSetting ?? "unknown" }];
+  });
+}

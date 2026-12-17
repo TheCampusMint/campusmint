@@ -8,11 +8,16 @@ const official = {
   verified_at: "2026-12-17T00:00:00Z", starts_at: "2026-12-18T15:00:00Z",
   source_kind: "university", source_url: "https://calendar.tamu.edu/live/events/1-neighborhood-book-swap"
 };
-test("repeat venue listings show one card, not one per timestamp", () => {
-  const copy = {...official,id:"later",starts_at:"2026-12-19T15:00:00Z"};
-  assert.deepEqual(officialFeedPresentation([official,copy]).map(r=>r.id),["base"]);
+test("merge only identical start slots and keep separate showtimes", () => {
+  const copy = {...official,id:"duplicate"};
+  const later = {...official,id:"later",starts_at:"2026-12-19T15:00:00Z"};
+  assert.deepEqual(officialFeedPresentation([official,copy,later]).map(r=>r.id),["base","later"]);
   assert.equal(officialFeedPresentation([official,{...copy, location_name:"Other campus"},{...copy, audience:"Students only"}]).length,3);
-  assert.equal(officialFeedPresentation([official,{...copy, brief_description:"A separate advanced bookbinding workshop."}]).length,2);
+  const show = {...official, title:"OPAS presents Mystic Pizza", brief_description:"September 18",
+    starts_at:"2027-03-23T00:30:00Z"};
+  const shows = officialFeedPresentation([show, {...show,id:"march-23",starts_at:"2027-03-24T00:30:00Z"}]);
+  assert.equal(shows.length,2);
+  assert.ok(shows.every(x=>x.brief_description.includes("pizza shop") && !x.brief_description.includes("September")));
 });
 test("incomplete imports are held back without touching user posts", () => {
   for (const text of ["", "https://mays.tamu.edu/career-fair", "Neighborhood Book Swap"]) {

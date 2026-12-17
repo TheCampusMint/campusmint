@@ -1,7 +1,7 @@
 import { officialFeedPresentation } from "@/lib/events/officialFeedPresentation";
 import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
-import { guestCampus, guestDatabaseAudiences, guestEventLimit, publicGuestEvent, type PublicGuestEvent } from "@/lib/events/guestFeed";
+import { guestCampus, guestDatabaseAudiences, guestEventLimit, publicGuestEvent, publicGuestLocalEvents, type PublicGuestEvent } from "@/lib/events/guestFeed";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex" };
@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   if (request.method !== "GET") return new Response(null, { status: 405, headers: { ...headers, Allow: "GET" } });
   const query = new URL(request.url).searchParams;
   if (query.size > 1 || (query.size === 1 && query.get("campus") !== guestCampus)) {
-    return NextResponse.json({ ok: false, message: "Guest events are currently available for Texas A&M only." }, { status: 400, headers });
+    return NextResponse.json({ ok: false, message: "Guest events are currently available around Bryan and College Station." }, { status: 400, headers });
   }
   try {
     const now = Date.now();
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
       .or(`ends_at.gt.${iso},and(ends_at.is.null,starts_at.gt.${iso})`)
       .order("starts_at").order("id").limit(250);
     if (error) throw error;
-    const events: PublicGuestEvent[] = [];
+    const events: PublicGuestEvent[] = publicGuestLocalEvents(now);
     for (const row of officialFeedPresentation(data ?? [])) {
       const event = publicGuestEvent(row, now);
       if (event) events.push(event);

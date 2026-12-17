@@ -45,7 +45,10 @@ export function GuestEvents() {
   if (!state.events) return <p role="status">Loading public events…</p>;
   if (!state.events.length) return <p>No upcoming public listings in College Station right now.</p>;
   const displayed = state.events.map(event => ({ event, distance: milesFrom(point, event) }));
-  if (point) displayed.sort((left, right) => (left.distance ?? Infinity) - (right.distance ?? Infinity));
+  displayed.sort((left, right) => {
+    const local = Number(right.event.sourceScope === "local") - Number(left.event.sourceScope === "local");
+    return local || (point ? (left.distance ?? Infinity) - (right.distance ?? Infinity) : 0);
+  });
   return <div data-reduced-motion={reduceMotion} className="cm-themed-portal">
   <details className="mb-3 w-fit rounded-2xl bg-[var(--app-surface)] px-3 text-sm">
     <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Settings</summary>
@@ -67,7 +70,7 @@ export function GuestEvents() {
           {distance !== null && <p className="text-xs text-[var(--app-text-secondary)]">{distance < .5 ? "<1" : Math.round(distance)} mi from you</p>}
           <div className="flex flex-wrap gap-3 text-sm underline">
             <a className="py-2" href={event.sourceUrl} rel="noreferrer">Official listing<span className="sr-only">: {event.title}</span></a>
-            <button className="min-h-11 underline" type="button" onClick={async () => setShareNotice(await sharePublicItem(event.title, `/share/event/${encodeURIComponent(event.id)}`))}>Share<span className="sr-only"> {event.title}</span></button>
+            <button className="min-h-11 underline" type="button" onClick={async () => setShareNotice(await sharePublicItem(event.title, event.sourceScope === "local" ? event.sourceUrl : `/share/event/${encodeURIComponent(event.id)}`))}>Share<span className="sr-only"> {event.title}</span></button>
             {calendar && <a className="py-2" download="campusmint-event.ics" href={`data:text/calendar;charset=utf-8,${encodeURIComponent(calendar)}`}>Calendar<span className="sr-only">: {event.title}</span></a>}
             {directions && <a className="py-2" href={directions.google} rel="noreferrer">Directions<span className="sr-only"> to {event.title}</span></a>}
           </div>

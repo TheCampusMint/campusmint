@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { publicGuestEvent } from "../lib/events/guestFeed.ts";
+import { publicGuestEvent, publicGuestLocalEvents } from "../lib/events/guestFeed.ts";
 import { apiPolicy } from "../lib/security/policy.ts";
 const now = Date.parse("2027-01-05T15:00:00Z");
 const row = {
@@ -44,4 +44,14 @@ test("public guest calendar safely downloads exact timing without fabricating an
   assert.doesNotMatch(calendar,/DTEND:/);
   assert.match(calendar,/LOCATION:Lake Bryan\\, TX/);
   assert.equal(calendar.split("\r\n").filter(line => line === "END:VEVENT").length,1);
+});
+
+
+test("guest local events are static public listings with no user records or media", () => {
+  const local = publicGuestLocalEvents(Date.parse("2026-12-18T00:00:00Z"));
+  assert.equal(local.length, 3);
+  assert.ok(local.every(event => event.sourceScope === "local" &&
+    /^[a-f\d-]{36}$/i.test(event.id) && event.sourceUrl.startsWith("https://") &&
+    !Object.hasOwn(event, "author") && !Object.hasOwn(event, "image")));
+  assert.equal(publicGuestLocalEvents(Date.parse("2027-02-01T00:00:00Z")).length, 0);
 });

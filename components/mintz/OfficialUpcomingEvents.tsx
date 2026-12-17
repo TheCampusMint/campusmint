@@ -6,6 +6,7 @@ import { eventHTTPS, publicEventShare, sharedEventText } from "@/lib/events/publ
 import { PublicEventActions } from "@/components/events/PublicEventActions";
 import type { Event } from "@/types/event";
 import type { Mint } from "@/types/mint";
+import { groupOfficialUpcomingEvents, type OfficialEventRow } from "@/lib/events/opasGroup";
 import { isUpcomingDiscoverableEvent } from "@/lib/events/systemEventIngestion";
 
 import { weatherChoices, type CampusWeather, type VenueChoice } from "@/lib/discovery/weatherChoices";
@@ -43,6 +44,7 @@ export function OfficialUpcomingEvents({ events, visibleMintz, now, campus, owne
   const saves = usePublicListingSaves(readOnly ? "" : owner);
   const [saveNotice, setSaveNotice] = useState("");
   const [activeID, setActiveID] = useState<string | null>(null);
+  const [opasOpen, setOpasOpen] = useState(false);
   const headingID = useId();
   const [limit, setLimit] = useState(batchSize);
   const [choice, setChoice] = useState<VenueChoice>("auto");
@@ -86,7 +88,10 @@ export function OfficialUpcomingEvents({ events, visibleMintz, now, campus, owne
     return rows.sort((a, b) => score(b) - score(a) || Date.parse(a.event.eventStartAt) - Date.parse(b.event.eventStartAt) || a.event.id.localeCompare(b.event.id));
   }, [events, visibleMintz, now, campus, choice, forecast, reading]);
 
+  const cards = useMemo(() => groupOfficialUpcomingEvents(upcoming), [upcoming]);
   if (!upcoming.length) return null;
+  const opasGroup = cards.find(item => item.kind === "opas");
+  const opasRows = opasGroup?.kind === "opas" ? opasGroup.rows : [];
   const active = upcoming.find(({ event }) => event.id === activeID);
   const saved = active ? saves.events.some(item => item.id === active.event.id) : false;
   const canSave = !readOnly && Boolean(owner) && Boolean(active && publicEventShare(active.event));
@@ -114,26 +119,48 @@ export function OfficialUpcomingEvents({ events, visibleMintz, now, campus, owne
     </label>
     {choice === "auto" && <p className="mt-1 text-xs text-[var(--app-text-secondary)]">{forecast ? `Campus forecast suggests ${forecast === "indoor" ? "indoor" : "outdoor"} events starting soon.` : "Campus weather unavailable; keeping the usual order."}</p>}
     <ul className="space-y-3">
-      {upcoming.slice(0, limit).map(({ event, href }) => <li key={event.id}>
-        <article className="relative overflow-hidden rounded-3xl border border-[var(--app-border)] bg-[var(--app-surface)]">
-          <EventPicture event={event} href={href} />
-          <div className="space-y-2 break-words p-4">
-            <EventTags event={event} now={now} />
-            <h3 className="text-[clamp(1.2rem,4vw,1.65rem)] font-black leading-tight text-[var(--app-text-primary)]">{event.title}</h3>
-            <EventWhenAndWhere event={event} />
-            {event.description && <p className="line-clamp-2 text-sm font-medium leading-relaxed text-[var(--app-text-secondary)]">{sharedEventText(event.description, 240)}</p>}
-          </div>
-          <button type="button" onClick={() => { setSaveNotice(""); setActiveID(event.id); }}
-            className="absolute inset-0 rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-[-4px]"
-            aria-label={`Event details: ${event.title}`} aria-haspopup="dialog" />
-        </article>
-      </li>)}
+      {cards.slice(0, limit).map(item => {
+        if (item.kind === "opas") {
+          const next = item.rows[0];
+          return <li key="official-opas-group">
+            <article className="relative overflow-hidden rounded-3xl border border-[var(--app-border)] bg-[var(--app-surface)]">
+              <EventPicture event={next.event} href={next.href} />
+              <div className="space-y-1 p-4">
+                <h3 className="text-xl font-black text-[var(--app-text-primary)]">OPAS events</h3>
+                <p className="text-sm text-[var(--app-text-secondary)]">{item.rows.length} upcoming performances</p>
+              </div>
+              <button type="button" onClick={() => { setActiveID(null); setOpasOpen(true); }}
+                className="absolute inset-0 rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-[-4px]"
+                aria-haspopup="dialog" aria-label={`OPAS events, ${item.rows.length} upcoming performances`} />
+            </article>
+          </li>;
+        }
+        const { event, href } = item.row;
+        return <li key={event.id}>
+          <article className="relative overflow-hidden rounded-3xl border border-[var(--app-border)] bg-[var(--app-surface)]">
+            <EventPicture event={event} href={href} />
+            <div className="space-y-2 break-words p-4">
+              <EventTags event={event} now={now} />
+              <h3 className="text-[clamp(1.2rem,4vw,1.65rem)] font-black leading-tight text-[var(--app-text-primary)]">{event.title}</h3>
+              <EventWhenAndWhere event={event} />
+              {event.description && <p className="line-clamp-2 text-sm font-medium leading-relaxed text-[var(--app-text-secondary)]">{sharedEventText(event.description, 240)}</p>}
+            </div>
+            <button type="button" onClick={() => { setSaveNotice(""); setActiveID(event.id); }}
+              className="absolute inset-0 rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-[-4px]"
+              aria-label={`Event details: ${event.title}`} aria-haspopup="dialog" />
+          </article>
+        </li>;
+      })}
     </ul>
-    {limit < upcoming.length && <button type="button" onClick={() => setLimit(count => count + batchSize)}
+    {limit < cards.length && <button type="button" onClick={() => setLimit(count => count + batchSize)}
       className="min-h-11 rounded-full border border-[var(--app-border)] px-4 text-sm font-bold text-[var(--app-text-primary)]">
-      Show {Math.min(batchSize, upcoming.length - limit)} more events
+      Show {Math.min(batchSize, cards.length - limit)} more listings
     </button>}
-    {active && <OfficialEventSheet key={active.event.id} {...active} now={now}
+    {opasOpen && (opasRows.length > 0 || active) && <OpasEventSheet rows={opasRows} active={active} now={now}
+      close={() => { setActiveID(null); setOpasOpen(false); }} onChoose={id => { setSaveNotice(""); setActiveID(id); }}
+      back={() => setActiveID(null)} save={active && canSave ? () => toggleSave(active.event) : undefined}
+      saved={saved} saveNotice={saveNotice} />}
+    {!opasOpen && active && <OfficialEventSheet key={active.event.id} {...active} now={now}
       close={() => setActiveID(null)} save={canSave ? () => toggleSave(active.event) : undefined} saved={saved} saveNotice={saveNotice} />}
   </section>;
 }
@@ -185,6 +212,56 @@ function OfficialEventSheet({ event, href, now, close, save, saved, saveNotice }
       <button type="button" onClick={() => dialog.current?.close()} aria-label="Close event details"
         className="min-h-11 min-w-11 rounded-full px-3 text-xl focus-visible:outline-2">×</button>
     </div>
+    <OfficialEventSheetBody event={event} href={href} now={now} headingID={headingID} heading={heading}
+      save={save} saved={saved} saveNotice={saveNotice} />
+  </dialog>;
+}
+
+
+function OpasEventSheet({rows, active, close, onChoose, back, now, save, saved, saveNotice}: {
+  rows: OfficialEventRow[]; active?: OfficialEventRow; close: () => void; onChoose: (id: string) => void;
+  back: () => void; now: number; save?: () => void; saved: boolean; saveNotice: string;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const titleID = useId();
+  useEffect(() => {
+    const node = dialog.current;
+    if (node && !node.open) node.showModal();
+  }, []);
+  useEffect(() => {
+    const node = dialog.current;
+    if (node) node.scrollTop = 0;
+    heading.current?.focus({preventScroll: true});
+  }, [active?.event.id]);
+  return <dialog ref={dialog} aria-labelledby={titleID} onClose={close}
+    className="fixed inset-x-0 bottom-0 top-auto m-auto mb-0 max-h-[85dvh] w-full max-w-[430px] overflow-y-auto rounded-t-3xl border border-[var(--app-border)] bg-[var(--app-surface)] p-0 text-[var(--app-text-primary)] backdrop:bg-black/55">
+    <div className="sticky top-0 z-10 flex items-center justify-between bg-[var(--app-surface)] px-3 pt-1">
+      {active ? <button type="button" onClick={back} className="min-h-11 px-2 text-sm font-bold underline">Back to OPAS events</button> : <span />}
+      <button type="button" onClick={() => dialog.current?.close()} aria-label="Close OPAS events"
+        className="min-h-11 min-w-11 rounded-full px-3 text-xl focus-visible:outline-2">×</button>
+    </div>
+    {active ? <OfficialEventSheetBody {...active} now={now} headingID={titleID} heading={heading}
+      save={save} saved={saved} saveNotice={saveNotice} /> : <div className="space-y-3 p-4 pb-8">
+      <h2 id={titleID} tabIndex={-1} ref={heading} className="text-2xl font-black">OPAS events</h2>
+      <p className="text-sm text-[var(--app-text-secondary)]">Choose a performance to see its details.</p>
+      <ul className="space-y-2">
+        {rows.map(({event}) => <li key={event.id}>
+          <button type="button" onClick={() => onChoose(event.id)} className="min-h-11 w-full rounded-2xl border border-[var(--app-border)] px-3 py-3 text-left focus-visible:outline-2">
+            <span className="block font-bold">{event.title}</span>
+            <span className="block text-sm text-[var(--app-text-secondary)]">{eventTime(event)}{event.location ? ` · ${event.location}` : ""}</span>
+          </button>
+        </li>)}
+      </ul>
+    </div>}
+  </dialog>;
+}
+
+function OfficialEventSheetBody({event, href, now, headingID, heading, save, saved, saveNotice}: {
+  event: Event; href: string; now: number; headingID: string; heading: React.RefObject<HTMLHeadingElement | null>;
+  save?: () => void; saved: boolean; saveNotice: string;
+}) {
+  return <>
     <EventPicture event={event} href={href} />
     <div className="space-y-4 break-words p-5 pb-8">
       <EventTags event={event} now={now} />
@@ -201,5 +278,5 @@ function OfficialEventSheet({ event, href, now, close, save, saved, saveNotice }
         {event.source?.sourceTitle ? `Original listing: ${event.source.sourceTitle}` : "Original listing"}
       </a>
     </div>
-  </dialog>;
+  </>;
 }

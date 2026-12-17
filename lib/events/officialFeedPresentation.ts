@@ -42,6 +42,23 @@ function curated(row: Row, original: string) {
   return null;
 }
 
+// Reviewed against the organizer's 2026–27 schedule. Keep the date on the
+// occurrence, not in copy shared by several performances.
+const opasDescriptions: Readonly<Record<string, string>> = {
+  "opas presents waitress": "A Broadway musical about a pie maker looking for a fresh start, with songs by Sara Bareilles.",
+  "opas presents shucked": "A Broadway musical comedy about a small town trying to save its corn harvest.",
+  "opas presents clue": "A comic murder mystery inspired by the board game and the 1985 movie.",
+  "opas presents kodo one earth tour luminance": "The Japanese taiko ensemble KODO performs its One Earth Tour at Rudder Auditorium.",
+  "opas presents both sides now the music amp lives of joni mitchell amp leonard cohen":
+    "A live performance exploring the songs and lives of Joni Mitchell and Leonard Cohen.",
+  "opas presents mystic pizza": "A musical following three young waitresses at a small-town pizza shop."
+};
+function verifiedOpasDescription(row: Row, title: string) {
+  const time = Date.parse(str(row.starts_at));
+  return row.campus_id === "tamu" && time >= Date.parse("2027-01-01T06:00:00Z")
+    && time < Date.parse("2027-04-01T05:00:00Z") && Object.hasOwn(opasDescriptions, title) ? opasDescriptions[title] : undefined;
+}
+
 function trustedImport(row: Row) {
   return row.is_campus_mint_system_post === true && row.author_user_id === null &&
     row.author_brand_id === null && Number.isFinite(Date.parse(str(row.verified_at))) && isTexasAmCalendarListing(row);
@@ -57,7 +74,7 @@ export function officialFeedPresentation<T extends Row>(rows: readonly T[]): T[]
     const edited = row.campus_id === "tamu" ? curated(row, original) : null;
     if (edited?.skip) return [];
     const title = edited?.title ?? sharedEventText(str(row.title), 160);
-    const summary = edited?.brief_description ?? sharedEventText(str(row.brief_description), 600)
+    const summary = edited?.brief_description ?? verifiedOpasDescription(row, original) ?? sharedEventText(str(row.brief_description), 600)
       .replace(/https?:\/\/[^\s<>]+/gi, "").replace(/\s+/g, " ").trim();
     const summaryKey = normalize(summary);
     const titleKey = normalize(title);
@@ -65,13 +82,17 @@ export function officialFeedPresentation<T extends Row>(rows: readonly T[]): T[]
     const place = normalize(row.location_name) || normalize(row.address);
     const locality = normalize(row.city);
     const source = new URL(str(row.source_url));
-    // Generic grouping requires matching content, site, venue, audience and
-    // organizer. Similar titles alone are not evidence of the same event.
+    const startsAt = Date.parse(str(row.starts_at));
+    // Only visual duplicates for the same slot are removed. Two nights of
+    // Waitress are separate performances even if the calendar copy is identical.
     const key = edited ? JSON.stringify([row.campus_id, edited.key, normalize(row.audience)])
-      : place && locality ? JSON.stringify([row.campus_id, locality, place, source.hostname,
-          titleKey, summaryKey, normalize(row.audience), normalize(row.organizer)]) : null;
+      : place && locality && Number.isFinite(startsAt)
+        ? JSON.stringify([row.campus_id, locality, place, source.hostname, titleKey,
+            startsAt, normalize(row.audience), normalize(row.organizer)]) : null;
     if (key && seen.has(key)) return [];
     if (key) seen.add(key);
-    return [{ ...row, title, brief_description: summary }];
+    return [{ ...row, title, brief_description: summary,
+      ...(original === "opas presents shucked" && verifiedOpasDescription(row, original) ? { location_name: "Rudder Auditorium" } : {}),
+    }];
   });
 }
