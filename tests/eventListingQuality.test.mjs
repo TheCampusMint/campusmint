@@ -27,3 +27,23 @@ test("stored official legacy rows use same guard, not other providers or HTTPS l
   assert.equal(isTexasAmCalendarListing({...row,source_url:"https://calendar.tamu.edu.example.net/"}),false);
   assert.equal(isTexasAmCalendarListing({...row,source_kind:"brand"}),false);
 });
+
+test("Lake Walk Run Club's exact listed occurrence is a club-hosted meetup, never a joinable club", () => {
+  const listing = classifyStoredCampusListing({
+    title:"Lake Walk Run Club", starts_at:"2026-12-18T06:30:00-06:00", location_name:"Lake Walk",
+    organizer:"Texas A&M University",
+  });
+  assert.equal(listing.listingKind,"meetup");
+  assert.equal(listing.organizerKind,"club");
+  assert.equal(listing.category,"Clubs");
+  for (const key of ["id","clubId","organizationId","canJoin","membership"]) assert.equal(Object.hasOwn(listing,key),false);
+});
+
+test("a title-only named running club is a meetup only for a dated occurrence, not a poster or workshop", () => {
+  const startsAt = "2026-12-18T06:30:00-06:00";
+  assert.equal(classifyCampusListing({ title:"BCS Community Running Club", startsAt }).listingKind,"meetup");
+  assert.equal(classifyCampusListing({ title:"BCS Community Running Club" }).listingKind,"event");
+  assert.equal(classifyCampusListing({ title:"Documentary about Lake Walk Run Club", startsAt }).organizerKind,"unknown");
+  assert.equal(classifyCampusListing({ title:"Lake Walk Run Club Workshop", organizer:"Lake Walk Run Club", startsAt }).listingKind,"event");
+  assert.equal(classifyCampusListing({ title:"Club Poster Announcement", organizer:"Lake Walk Run Club", startsAt }).listingKind,"poster");
+});

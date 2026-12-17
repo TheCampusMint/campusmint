@@ -39,3 +39,9 @@ test("real normalization discards holiday bus notices and retains an actual lake
   const results = normalizeTexasAmLiveWhalePayload([...warnings,running], startsAt, endsAt);
   assert.deepEqual(results.map(item => [item.title, item.category]), [["Early Lake Run","Sports"]]);
 });
+test("Texas A&M dated Lake Walk Run Club source occurrence is categorized as Clubs", () => {
+  const imported = normalizeTexasAmLiveWhalePayload([{...row,id:306,title:"Lake Walk Run Club",location_title:"Lake Walk",date_iso:"2026-12-18T06:30:00-06:00"}],startsAt,endsAt);
+  assert.equal(imported[0]?.category,"Clubs");
+  assert.equal(imported[0]?.eventStartAt,"2026-12-18T12:30:00.000Z");
+  assert.equal(imported[0]?.organizationId,undefined);
+});

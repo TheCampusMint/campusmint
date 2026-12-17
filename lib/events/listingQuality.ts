@@ -1,6 +1,6 @@
 import type { EventCategory } from "../../types/event.ts";
 
-type Listing = {title?: unknown; description?: unknown; organizer?: unknown; location?: unknown};
+type Listing = {title?: unknown; description?: unknown; organizer?: unknown; location?: unknown; startsAt?: unknown};
 export type EventListingKind = "event" | "meetup" | "flyer" | "poster";
 export type EventVenueSetting = "indoor" | "outdoor" | "unknown";
 
@@ -16,8 +16,15 @@ export function classifyCampusListing(input: Listing) {
   const subject = title + " " + description;
   const notice = /^(?:(?:campus|aggie spirit|holiday|winter break|spring break) )?(?:transit|(?:campus )?bus|shuttle)(?: (?:break|holiday|weekend|reduced|modified|limited|no|normal|regular|winter|spring|summer|interim|early|late|route|off campus|on campus))* (?:service|schedule|operations|routes|detour)(?:$| (?:ends?|starts?|resumes?|changes?|for|notice|update|hours|is|runs?|begins?|only|change|closed|suspended|suspension|information)\b)/.test(title) ||
     /^(?:no|reduced|limited|modified|holiday|winter break|spring break) (?:campus )?(?:bus|transit|shuttle) service(?:$| (?:for|on|begins|schedule|hours)\b)/.test(title);
-  const club = /\b(?:club|student org(?:anization)?|student society|student association)\b/.test(organizer);
-  const meetup = /\b(?:meetup|meet up|general meeting|weekly meeting|monthly meeting|club meeting|run club run|group run|morning run|lake run|weekly run|running meetup|training session)\b/.test(title);
+  // A bare, named activity-club title on a timed calendar occurrence is a
+  // meetup, not an invitation or a membership-backed club record. Keep this
+  // anchored so a documentary, workshop or article mentioning a club stays
+  // the kind of occurrence its title actually describes.
+  const namedActivityClub = /^(?:[a-z][a-z0-9]* ){1,5}(?:run|running|walk|walking|hiking|cycling) club$/.test(title) &&
+    !/\b(?:at|with|about|from|to|inside|behind|meet|join|documentary|film|lecture|workshop|poster|flyer)\b/.test(title);
+  const datedOccurrence = typeof input.startsAt === "string" && Number.isFinite(Date.parse(input.startsAt));
+  const club = namedActivityClub || /\b(?:club|student org(?:anization)?|student society|student association)\b/.test(organizer);
+  const meetup = (namedActivityClub && datedOccurrence) || /\b(?:meetup|meet up|general meeting|weekly meeting|monthly meeting|club meeting|run club run|group run|morning run|lake run|weekly run|running meetup|training session)\b/.test(title);
   const eventEvidence = meetup || /\b(?:workshop|concert|festival|exhibition|symposium|screening|tournament|reception|lecture|poster session|poster presentation|fair|game)\b/.test(title);
   const announcement = !eventEvidence && /^(?:(?:event|campus|club) )?(flyer|poster)(?:$| (?:announcement|notice|board)\b)/.exec(title);
   const listingKind: EventListingKind = meetup ? "meetup" : announcement ? (announcement[1] === "poster" ? "poster" : "flyer") : "event";
@@ -44,6 +51,6 @@ export function isTexasAmCalendarListing(row: {source_kind?: unknown; source_url
   } catch { return false; }
 }
 
-export function classifyStoredCampusListing(row: { title?: unknown; brief_description?: unknown; organizer?: unknown; location_name?: unknown }) {
-  return classifyCampusListing({ title: row.title, description: row.brief_description, organizer: row.organizer, location: row.location_name });
+export function classifyStoredCampusListing(row: { title?: unknown; brief_description?: unknown; organizer?: unknown; location_name?: unknown; starts_at?: unknown }) {
+  return classifyCampusListing({ title: row.title, description: row.brief_description, organizer: row.organizer, location: row.location_name, startsAt: row.starts_at });
 }

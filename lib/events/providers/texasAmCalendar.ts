@@ -29,7 +29,7 @@ export function normalizeTexasAmCalendarPayload(payload: unknown, verifiedAt = n
     const start = new Date(startsAt); if (!Number.isFinite(start.getTime())) return [];
     const end = endsAt ? new Date(endsAt) : null;
     const description = plainText(event.description_text ?? event.description);
-    const quality = classifyCampusListing({title, description, organizer: record(event.department)?.name, location});
+    const quality = classifyCampusListing({title, description, organizer: record(event.department)?.name, location, startsAt});
     if (quality.decision !== "publish") return [];
     const geo = record(event.geo);
     const latitude = number(geo?.latitude); const longitude = number(geo?.longitude);
