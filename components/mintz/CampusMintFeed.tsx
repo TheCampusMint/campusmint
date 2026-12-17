@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useFeedPreferences } from "@/hooks/useFeedPreferences";
-import { learnFeedSignals } from "@/lib/social/feedPreferences";
+import { learnFeedSignals, preferenceScore } from "@/lib/social/feedPreferences";
 import type { FeedPersonalizationState } from "@/hooks/useFeedPersonalization";
 import { FullscreenVideoViewer } from "@/components/mintz/FullscreenVideoViewer";
 import { OfficialUpcomingEvents } from "./OfficialUpcomingEvents";
@@ -263,6 +263,13 @@ export function CampusMintFeed({
       ...older];
   }, [renderedGeneration, visibleMintz, appended, distanceForMint]);
 
+  const relevantMintIds = useMemo(() => {
+    if (!personalization.enabled || !observedSince) return undefined;
+    const signals = preferences.signals.filter(signal => signal.updatedAt >= observedSince);
+    return new Set(generatedMintz.filter(mint =>
+      preferenceScore({ ...mint, caption: "", hashtags: [] }, signals, mintz.currentTime) > 0,
+    ).map(mint => mint.id));
+  }, [generatedMintz, personalization.enabled, observedSince, preferences.signals, mintz.currentTime]);
   const sourceRegions = useMemo(() => new Map(generatedMintz.map(mint => [mint.id, sourceForMint(mint)?.region ?? null])), [generatedMintz, sourceForMint]);
 
   const refreshFeedGeneration = useCallback(() => {
@@ -320,10 +327,11 @@ export function CampusMintFeed({
       )}
 
       {preferences.syncError && <p role="status" className="text-xs text-[var(--app-text-secondary)]">Saved here · sync retrying</p>}
-      <OfficialUpcomingEvents events={events} visibleMintz={generatedMintz} now={mintz.currentTime} />
+      <OfficialUpcomingEvents events={events} visibleMintz={generatedMintz} now={mintz.currentTime} campus={getAccountConfiguredUniversityId(viewer.account) ?? null} />
       <MintFeedList
         onNotInterested={preferences.dismiss}
         mints={generatedMintz}
+        relevantMintIds={relevantMintIds}
         generation={renderedGeneration}
         viewer={viewer}
         theme={theme}

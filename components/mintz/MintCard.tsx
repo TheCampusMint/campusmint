@@ -48,6 +48,7 @@ import type { FeedRegion } from "@/lib/social/webFeedContinuum";
 import type { CampusMintUser } from "@/types/profile";
 
 type MintCardProps = {
+  relevantForViewer?: boolean;
   sourceRegion?: FeedRegion | null;
   viewerTimeZone?: string;
   onNotInterested?: (reason: import("@/lib/social/feedPreferences").InterestReason) => void;
@@ -155,7 +156,7 @@ export function MintCard(props: MintCardProps) {
     (mint.media.length === 0 ? mint.caption : null);
   const glowColor =
     mint.postType === "event"
-      ? "#10b981"
+      ? theme.primary
       : mint.postType === "club"
         ? "#f97316"
         : theme.primary;
@@ -227,9 +228,10 @@ export function MintCard(props: MintCardProps) {
               {mint.isDevelopment && <span className="rounded-full bg-slate-100 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-slate-500">Demo</span>}
             </div>
 
-            {(mint.postType === "event" || organization || taggedOrganizations.length > 0) && (
+            {(mint.postType === "event" || organization || taggedOrganizations.length > 0 || props.relevantForViewer) && (
               <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4">
                 {mint.postType === "event" && <EventMintBadge eventStartAt={eventStartAt} eventEndAt={eventEndAt} currentTime={currentTime} timeZone={eventTimeZone} />}
+                {props.relevantForViewer && <span className="rounded-full bg-[var(--app-personal-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--app-personal)]">For you</span>}
                 {taggedOrganizations.map((club) => <span key={club.id} className="cm-context-club rounded-full px-2.5 py-1 text-xs font-semibold">{club.name}</span>)}
                 {organization && <ClubMintBadge membershipStatus={props.organizationMembershipStatus} onMembershipAction={readOnly ? undefined : props.onOrganizationMembershipAction} />}
               </div>

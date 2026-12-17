@@ -37,6 +37,7 @@ import { sampleEvents } from "@/data/events";
 type MintFeedListProps = {
   onNotInterested?: (mint: Mint, reason: import("@/lib/social/feedPreferences").InterestReason) => void;
   mints: Mint[];
+  relevantMintIds?: ReadonlySet<string>;
   generation?: MintFeedGeneration;
   viewer: CampusMintUser;
   theme: UniversityTheme;
@@ -66,6 +67,7 @@ type MintFeedListProps = {
 export function MintFeedList({
   onNotInterested,
   mints,
+  relevantMintIds,
   generation,
   viewer,
   theme,
@@ -580,6 +582,7 @@ export function MintFeedList({
                       onNotInterested={onNotInterested ? reason => onNotInterested(item,reason) : undefined}
                       onBlock={() => profiles.blockUser(item.authorId)}
                     mint={item}
+                    relevantForViewer={relevantMintIds?.has(item.id)}
                     author={author}
                     viewer={viewer}
                     users={profiles.users.map(

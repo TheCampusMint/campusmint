@@ -199,8 +199,8 @@ export function SettingsPanel({ viewer, theme, profiles, preferenceState, person
 
           <div className="flex flex-wrap gap-x-5 gap-y-2 font-semibold">
             <span className="text-[var(--app-urgent)]">Red · happening now</span>
-            <span className="text-[var(--app-discovery)]">Orange · discover</span>
-            <span className="text-[var(--app-personal)]">Green · for you</span>
+            <span className="text-[var(--app-discovery)]">Orange · clubs</span>
+            {personalization.enabled && <span className="text-[var(--app-personal)]">Green · for you</span>}
           </div>
         </div> : <div className="mt-6">
           <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Accent source</p>

@@ -8,21 +8,6 @@ type EventMintBadgeProps = {
   contextLabel?: string;
 };
 
-const eventBadgeStyles = {
-  backgroundColor: "#d1fae5",
-  borderColor: "#10b981",
-  color: "#065f46",
-  boxShadow: "0 7px 20px rgba(16, 185, 129, 0.2)",
-};
-
-const eventTimeBadgeStyles = {
-  backgroundColor: "#ffe4e6",
-  borderColor: "#f43f5e",
-  color: "#9f1239",
-  boxShadow: "0 7px 20px rgba(244, 63, 94, 0.2)",
-};
-
-/** Event identity and urgency are separate so EVENT always keeps its semantic green treatment. */
 export function EventMintBadge({ eventStartAt, eventEndAt, currentTime, timeZone, contextLabel = "Event" }: EventMintBadgeProps) {
   const timing = getEventTimingStatus(eventStartAt, eventEndAt, currentTime, timeZone);
   const showTimingLabel = timing.label !== "EVENT";
@@ -30,8 +15,8 @@ export function EventMintBadge({ eventStartAt, eventEndAt, currentTime, timeZone
 
   return (
     <div className="inline-flex items-center gap-2" data-event-status={timing.status} aria-label={`${contextLabel} ${showTimingLabel ? timing.label : ""}`.trim()} title={timing.secondaryLabel ?? undefined}>
-      <span className={badgeClassName} style={eventBadgeStyles}>{contextLabel}</span>
-      {showTimingLabel && <span className={badgeClassName} style={eventTimeBadgeStyles}>{timing.label}</span>}
+      <span className={badgeClassName} style={{ backgroundColor: "var(--app-accent-soft)", borderColor: "var(--app-border)", color: "var(--app-text-primary)" }}>{contextLabel}</span>
+      {showTimingLabel && <span className={badgeClassName} style={{ backgroundColor: timing.status === "live" || timing.status === "ending_soon" ? "var(--app-urgent-soft)" : "var(--app-accent-soft)", borderColor: "var(--app-border)", color: timing.status === "live" || timing.status === "ending_soon" ? "var(--app-urgent)" : "var(--app-text-primary)" }}>{timing.label}</span>}
     </div>
   );
 }
