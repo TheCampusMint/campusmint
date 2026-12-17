@@ -6,6 +6,7 @@ import { useFeedPreferences } from "@/hooks/useFeedPreferences";
 import { learnFeedSignals } from "@/lib/social/feedPreferences";
 import type { FeedPersonalizationState } from "@/hooks/useFeedPersonalization";
 import { FullscreenVideoViewer } from "@/components/mintz/FullscreenVideoViewer";
+import { OfficialUpcomingEvents } from "./OfficialUpcomingEvents";
 import { MintFeedList } from "@/components/mintz/MintFeedList";
 import { developmentOrganizations } from "@/data/organizations";
 import { areDevelopmentFixturesEnabled } from "@/lib/runtime/fixturePolicy";
@@ -319,6 +320,7 @@ export function CampusMintFeed({
       )}
 
       {preferences.syncError && <p role="status" className="text-xs text-[var(--app-text-secondary)]">Saved here · sync retrying</p>}
+      <OfficialUpcomingEvents events={events} visibleMintz={generatedMintz} now={mintz.currentTime} />
       <MintFeedList
         onNotInterested={preferences.dismiss}
         mints={generatedMintz}
