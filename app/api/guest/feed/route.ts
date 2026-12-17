@@ -1,3 +1,4 @@
+import { officialFeedPresentation } from "@/lib/events/officialFeedPresentation";
 import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { guestCampus, guestDatabaseAudiences, guestEventLimit, publicGuestEvent, type PublicGuestEvent } from "@/lib/events/guestFeed";
@@ -19,10 +20,10 @@ export async function GET(request: Request) {
       .is("author_user_id", null).is("author_brand_id", null).not("verified_at", "is", null)
       .in("audience", guestDatabaseAudiences).in("status", ["scheduled", "updated"])
       .or(`ends_at.gt.${iso},and(ends_at.is.null,starts_at.gt.${iso})`)
-      .order("starts_at").order("id").limit(90);
+      .order("starts_at").order("id").limit(250);
     if (error) throw error;
     const events: PublicGuestEvent[] = [];
-    for (const row of data ?? []) {
+    for (const row of officialFeedPresentation(data ?? [])) {
       const event = publicGuestEvent(row, now);
       if (event) events.push(event);
       if (events.length >= guestEventLimit) break;

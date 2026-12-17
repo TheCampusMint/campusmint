@@ -1,3 +1,4 @@
+import { officialFeedPresentation } from "@/lib/events/officialFeedPresentation";
 import { classifyStoredCampusListing, isTexasAmCalendarListing } from "@/lib/events/listingQuality";
 import { NextResponse } from "next/server";
 
@@ -53,9 +54,9 @@ export async function GET(request: Request) {
     const { data, error } = await createSupabaseAdminClient().from("campus_events").select("id,title,brief_description,campus_id,category,timezone,starts_at,ends_at,location_name,address,city,latitude,longitude,organizer,audience,status,is_campus_mint_system_post,author_brand_id,author_user_id,source_kind,distance_from_campus_miles,source_name,source_url,source_event_id,source_updated_at,ingested_at,verified_at,image_url")
       .in("campus_id", accessible).in("status", ["scheduled", "updated"])
       .or(`ends_at.gt.${new Date().toISOString()},and(ends_at.is.null,starts_at.gt.${new Date().toISOString()})`)
-      .order("starts_at", { ascending: true }).limit(campusEventReadLimit);
+      .order("starts_at", { ascending: true }).order("id", { ascending: true }).limit(campusEventReadLimit);
     if (error) throw error;
-    const events: Event[] = (data ?? []).flatMap((row): Event[] => {
+    const events: Event[] = officialFeedPresentation(data ?? []).flatMap((row): Event[] => {
       const quality = isTexasAmCalendarListing(row) ? classifyStoredCampusListing(row) : null;
       if (quality && quality.decision !== "publish") return [];
       const timeZone = row.timezone || universities[row.campus_id as UniversityId]?.timeZone || "UTC";

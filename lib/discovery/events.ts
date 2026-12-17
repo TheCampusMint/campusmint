@@ -1,4 +1,5 @@
 import "server-only";
+import { officialFeedPresentation } from "../events/officialFeedPresentation";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { insideNearby, listingLocality, safeWebUrl, type Coordinates, type NearbyItem } from "./nearby";
 import { classifyStoredCampusListing, isTexasAmCalendarListing } from "../events/listingQuality";
@@ -13,12 +14,12 @@ export async function nearbyEvents(origin: Coordinates) {
   const [stored, bryan] = await Promise.allSettled([
     admin.from("campus_events").select("*").in("status",["scheduled","updated"]).in("source_kind",publicEventSources)
       .gte("latitude",origin.latitude-.15).lte("latitude",origin.latitude+.15)
-      .or(`ends_at.gt.${new Date().toISOString()},and(ends_at.is.null,starts_at.gt.${new Date().toISOString()})`).order("starts_at").limit(500),
+      .or(`ends_at.gt.${new Date().toISOString()},and(ends_at.is.null,starts_at.gt.${new Date().toISOString()})`).order("starts_at").order("id").limit(500),
     bryanEvents(origin),
   ]);
   const failed = stored.status === "rejected" || !!stored.value.error || bryan.status === "rejected";
-  const rows = stored.status === "fulfilled" && !stored.value.error ? (stored.value.data ?? []).filter(r=>r.latitude != null && r.longitude != null && (!isTexasAmCalendarListing(r) || classifyStoredCampusListing(r).decision === "publish")).map(eventItem) : [];
+  const rows = stored.status === "fulfilled" && !stored.value.error ? officialFeedPresentation(stored.value.data ?? []).filter(r=>r.latitude != null && r.longitude != null && (!isTexasAmCalendarListing(r) || classifyStoredCampusListing(r).decision === "publish")).map(eventItem) : [];
   const all = [...rows,...(bryan.status === "fulfilled" ? bryan.value : [])].filter(i=>insideNearby(origin,i));
   const seen = new Set<string>();
-  return { items:all.filter(i=>{const key=`${i.title.toLowerCase().trim()}:${i.startsAt?.slice(0,10)}`;if(seen.has(key))return false;seen.add(key);return true;}).sort((a,b)=>Date.parse(a.startsAt ?? "")-Date.parse(b.startsAt ?? "")), partial:failed };
+  return { items:all.filter(i=>{const key=JSON.stringify([i.title.toLowerCase().trim(), i.startsAt, i.address.toLowerCase().trim()]);if(seen.has(key))return false;seen.add(key);return true;}).sort((a,b)=>Date.parse(a.startsAt ?? "")-Date.parse(b.startsAt ?? "")), partial:failed };
 }

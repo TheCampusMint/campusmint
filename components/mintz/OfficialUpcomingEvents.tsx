@@ -192,9 +192,9 @@ function OfficialEventSheet({ event, href, now, close, save, saved, saveNotice }
       <EventWhenAndWhere event={event} />
       {event.description && <p className="text-base leading-relaxed">{sharedEventText(event.description, 6000)}</p>}
       <PublicEventActions event={event} />
-      {save && <button type="button" aria-pressed={saved} onClick={save}
+      {save && <button type="button" aria-pressed={saved} aria-label={saved ? "Remove saved event" : "Save event"} onClick={save}
         className="flex min-h-11 items-center gap-2 rounded-full border border-[var(--app-border)] px-4 font-semibold">
-        <span aria-hidden="true">{saved ? "♥" : "♡"}</span>{saved ? "Saved on this device" : "Save on this device"}
+        <span aria-hidden="true">{saved ? "♥" : "♡"}</span>
       </button>}
       <p role="status" className="sr-only">{saveNotice}</p>
       <a href={href} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2">
