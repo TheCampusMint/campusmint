@@ -35,6 +35,7 @@ import {
   type SwipeSection,
   dailyNavigation,
   migrateStoredPrimarySection,
+  postLaunchSectionsEnabled,
   secondaryNavigation,
   } from "@/components/shell/navigation";
 import { useFeedPersonalization } from "@/hooks/useFeedPersonalization";
@@ -121,7 +122,7 @@ type SearchTouchState = {
 } | null;
 
 const navigation = [...dailyNavigation, ...secondaryNavigation];
-const sectionSequence: SwipeSection[] = navigation.map((item) => item.id);
+const sectionSequence: SwipeSection[] = postLaunchSectionsEnabled ? navigation.map((item) => item.id) : ["mint"];
 const SECTION_COUNT = sectionSequence.length;
 const INITIAL_MINT_INDEX = sectionSequence.indexOf("mint");
 const HORIZONTAL_SNAP_MS = motion.duration.settle;
@@ -913,6 +914,7 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
   function openDirectMintFromProfile(
     userId: string,
   ) {
+    if (!postLaunchSectionsEnabled) return;
     captureSpecialPageScroll();
     setRequestedMessageUserId(userId);
     setDirectMintReturnUserId(userId);
@@ -942,6 +944,7 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
   }
 
   function openDirectMintFromSearch(userId: string) {
+    if (!postLaunchSectionsEnabled) return;
     setRequestedMessageUserId(userId);
     setDirectMintReturnUserId(null);
     setSearchOpen(false);
@@ -1981,7 +1984,7 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
         onChange={selectCreateMintMedia}
       />
 
-      <BottomBubbleNav
+      {postLaunchSectionsEnabled ? <BottomBubbleNav
         activeSection={activeSection}
         navigationSection={currentNavigationSection}
         presentation={notchPresentation}
@@ -1996,7 +1999,20 @@ export function CampusAppShell({ initialLocation }: CampusAppShellProps) {
           notchScrollStateRef.current = { ...notchScrollStateRef.current, presentation, travel: 0 };
           setNotchPresentation(presentation);
         }}
-      />
+      /> : (
+        <nav aria-label="Campus Mint" className="fixed bottom-[max(0.6rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--app-border)] bg-[var(--app-surface)] p-1.5 text-[var(--app-text-primary)] shadow-lg">
+          <button type="button" onClick={beginCreateMint} aria-label="Create Mint" className="grid size-11 place-items-center rounded-full text-2xl leading-none">+</button>
+          <button type="button" onClick={handleMintTap} aria-label="Feed" aria-current={!specialSection ? "page" : undefined}
+            className="grid h-11 w-14 place-items-center rounded-full bg-[var(--app-accent-soft)] text-[var(--app-accent)]">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M20 4c-8-.5-14 2.9-14 9.3 0 3.6 2.8 6.1 6.2 5.6C18 18.2 21 11.6 20 4Z"/><path d="M5 21c2.6-5.2 6.7-9.3 11.4-12.3" strokeLinecap="round"/>
+            </svg>
+          </button>
+          <button type="button" onClick={() => selectSection("profile")} aria-label="Profile" aria-current={specialSection ? "page" : undefined} className="grid size-11 place-items-center rounded-full">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7.5" r="3.5"/><path d="M4.5 21v-1.8a7.5 7.5 0 0 1 15 0V21z"/></svg>
+          </button>
+        </nav>
+      )}
 
       {createMintOpen && !campusPreviewActive && (
         <CreateContentFlow

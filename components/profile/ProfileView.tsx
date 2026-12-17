@@ -1,5 +1,7 @@
 "use client";
 
+import { postLaunchSectionsEnabled } from "@/components/shell/navigation";
+
 import { useState } from "react";
 import Link from "next/link";
 
@@ -287,6 +289,7 @@ export function ProfileView({
                   </span>
                 </button>
 
+                {postLaunchSectionsEnabled && (
                 <button
                   type="button"
                   onClick={() =>
@@ -298,6 +301,7 @@ export function ProfileView({
                 >
                   Message
                 </button>
+                )}
 
                 {clubInviteOptions.length > 0 && (
                   <button

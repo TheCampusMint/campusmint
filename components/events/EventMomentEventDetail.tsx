@@ -15,6 +15,8 @@ import {
 } from "@/lib/events/eventMoments";
 import { formatEventDateTimeRange } from "@/lib/content/eventTiming";
 import { areDevelopmentFixturesEnabled } from "@/lib/runtime/fixturePolicy";
+import { PublicEventActions } from "./PublicEventActions";
+import { eventHTTPS } from "@/lib/events/publicEventShare";
 import type { Event } from "@/types/event";
 import {
   eventMomentPrivacyOptions,
@@ -54,6 +56,7 @@ export function EventMomentEventDetail({
   onOpenMoment,
 }: EventMomentEventDetailProps) {
   const readOnly = useCampusPreview();
+  const sourceLink = eventHTTPS(event.source?.sourceUrl);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [mediaType, setMediaType] = useState<"image" | "video">("image");
   const [caption, setCaption] = useState("");
@@ -185,7 +188,8 @@ export function EventMomentEventDetail({
             <p className="text-sm leading-6 text-slate-600 sm:col-span-2">
               {event.description}
             </p>
-            {event.source && <div className="text-xs text-slate-500 sm:col-span-2"><span className="font-semibold">{event.authorBrandId ? (event.sourceTrust === "verified_brand" ? "Verified Brand source" : "Brand source") : event.systemGenerated ? "Campus Mint source" : "Source"}:</span> {event.source.sourceTitle} · <a href={event.source.sourceUrl} target="_blank" rel="noreferrer" className="font-bold underline underline-offset-2">Official event page</a></div>}
+            {event.source && sourceLink && <div className="text-xs text-slate-500 sm:col-span-2"><span className="font-semibold">{event.authorBrandId ? (event.sourceTrust === "verified_brand" ? "Verified Brand source" : "Brand source") : event.systemGenerated ? "Campus Mint source" : "Source"}:</span> {event.source.sourceTitle} · <a href={sourceLink} target="_blank" rel="noreferrer" className="font-bold underline underline-offset-2">Official event page</a></div>}
+            {!readOnly && <div className="sm:col-span-2"><PublicEventActions event={event} /></div>}
             <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-4 sm:col-span-2">
               <div>
                 <p className="text-sm font-bold text-slate-700">

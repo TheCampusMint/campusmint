@@ -5,6 +5,7 @@ import { useState } from "react";
 import { EditProfileModal } from "@/components/profile/EditProfileModal";
 import { PeopleSearch } from "@/components/profile/PeopleSearch";
 import { ProfilePrivacyModal } from "@/components/profile/ProfilePrivacyModal";
+import { SavedPublicListings } from "@/components/profile/SavedPublicListings";
 import { ProfileMintz } from "@/components/profile/ProfileMintz";
 import { ProfileView } from "@/components/profile/ProfileView";
 import { MintLeafBackButton } from "@/components/ui/MintLeafBackButton";
@@ -192,7 +193,10 @@ export function ProfilesHub({ mode, selectedUserId, viewer, theme, visibleStorie
         organizations.declineInvitation(organizationId);
         setNotice(`Invitation to ${organization.name} declined.`);
       }}
-      socialContent={<ProfileMintz viewer={viewer} owner={owner} theme={theme} profiles={profiles} mintz={mintz} organizations={organizations} onOpenProfile={onOpenProfile} />}
+      socialContent={<>
+        {viewer.account.id === owner.account.id && <SavedPublicListings key={owner.account.id} owner={owner.account.id} />}
+        <ProfileMintz viewer={viewer} owner={owner} theme={theme} profiles={profiles} mintz={mintz} organizations={organizations} onOpenProfile={onOpenProfile} />
+      </>}
     />
     {editOpen && <EditProfileModal user={viewer} primaryColor={theme.primary} onSave={profiles.updateCurrentProfile} onClose={() => setEditOpen(false)} />}
     {privacyOpen && <ProfilePrivacyModal settings={viewer.privacy} socialSettings={viewer.socialSettings} primaryColor={theme.primary} onSave={profiles.updateCurrentPrivacy} onSaveSocial={profiles.updateCurrentSocialSettings} onClose={() => setPrivacyOpen(false)} />}

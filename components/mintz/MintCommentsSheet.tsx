@@ -1,5 +1,7 @@
 "use client";
 
+import { postLaunchSectionsEnabled } from "@/components/shell/navigation";
+
 import {
   useCallback,
   useEffect,
@@ -534,7 +536,7 @@ export function MintCommentsSheet({
                               >
                                 View profile
                               </button>
-                              {!own && (
+                              {!own && postLaunchSectionsEnabled && (
                                 <button
                                   type="button"
                                   onClick={() => onMessageUser(author.account.id)}

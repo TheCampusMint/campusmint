@@ -1,5 +1,9 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { useCampusPreview } from "@/components/developer/CampusPreviewContext";
+import { usePublicListingSaves } from "@/hooks/usePublicListingSaves";
+import { publicEventShare, sharedEventText } from "@/lib/events/publicEventShare";
+import { PublicEventActions } from "@/components/events/PublicEventActions";
 import type { Event } from "@/types/event";
 import type { Mint } from "@/types/mint";
 import { isUpcomingDiscoverableEvent } from "@/lib/events/systemEventIngestion";
@@ -28,12 +32,16 @@ function eventTime(event: Event) {
   }
 }
 
-export function OfficialUpcomingEvents({ events, visibleMintz, now, campus }: {
+export function OfficialUpcomingEvents({ events, visibleMintz, now, campus, owner }: {
   events: readonly Event[];
   visibleMintz: readonly Mint[];
   now: number;
   campus: string | null;
+  owner: string;
 }) {
+  const readOnly = useCampusPreview();
+  const saves = usePublicListingSaves(readOnly ? "" : owner);
+  const [saveNotice, setSaveNotice] = useState("");
   const [limit, setLimit] = useState(batchSize);
   const [choice, setChoice] = useState<VenueChoice>("auto");
   const [reading, setReading] = useState<{ campus: string; weather: CampusWeather | null }>();
@@ -77,8 +85,9 @@ export function OfficialUpcomingEvents({ events, visibleMintz, now, campus }: {
   }, [events, visibleMintz, now, campus, choice, forecast, reading]);
 
   if (!upcoming.length) return null;
-
-  return <details className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-4">
+  return <>
+  <p role="status" className="sr-only">{saveNotice}</p>
+  {upcoming.length > 0 && <details className="rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-4">
     <summary className="cursor-pointer rounded px-1 py-2 font-black text-[var(--app-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2">
       Upcoming near campus <span className="ml-1 text-sm font-medium text-[var(--app-text-secondary)]">({upcoming.length} verified)</span>
     </summary>
@@ -100,6 +109,14 @@ export function OfficialUpcomingEvents({ events, visibleMintz, now, campus }: {
             <a href={href} className="mt-2 inline-block text-sm font-bold text-[var(--app-text-primary)] underline underline-offset-2">
               {event.source?.sourceTitle || "Official listing"}<span className="sr-only">: {event.title}</span>
             </a>
+            <PublicEventActions event={event} />
+            {!readOnly && <button className="min-h-11 px-2 text-sm font-semibold underline" type="button" aria-pressed={saves.events.some(item => item.id === event.id)} onClick={() => {
+              const payload = publicEventShare(event);
+              if (!payload) return;
+              const saved = saves.events.some(item => item.id === event.id);
+              const kind = event.organizerKind === "club" || event.category === "Clubs" ? "club-event" : "event";
+              setSaveNotice(saves.toggleEvent({ id: event.id, kind, title: payload.title, when: eventTime(event), summary: sharedEventText([event.address ?? event.location, event.description].filter(Boolean).join(" · "),180), url: payload.url }) ? (saved ? "Event removed." : "Event saved on this device.") : "Couldn’t save the event on this device.");
+            }}>{saves.events.some(item => item.id === event.id) ? "Saved on this device" : "Save on this device"}<span className="sr-only">: {event.title}</span></button>}
           </article>
         </li>)}
     </ul>
@@ -107,5 +124,6 @@ export function OfficialUpcomingEvents({ events, visibleMintz, now, campus }: {
       className="mt-3 rounded-full border border-[var(--app-border)] px-4 py-2 text-sm font-bold text-[var(--app-text-primary)]">
       Show {Math.min(batchSize, upcoming.length - limit)} more events
     </button>}
-  </details>;
+  </details>}
+  </>;
 }

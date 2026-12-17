@@ -327,7 +327,7 @@ export function CampusMintFeed({
       )}
 
       {preferences.syncError && <p role="status" className="text-xs text-[var(--app-text-secondary)]">Saved here · sync retrying</p>}
-      <OfficialUpcomingEvents events={events} visibleMintz={generatedMintz} now={mintz.currentTime} campus={getAccountConfiguredUniversityId(viewer.account) ?? null} />
+      <OfficialUpcomingEvents owner={viewer.account.id} events={events} visibleMintz={generatedMintz} now={mintz.currentTime} campus={getAccountConfiguredUniversityId(viewer.account) ?? null} />
       <MintFeedList
         onNotInterested={preferences.dismiss}
         mints={generatedMintz}

@@ -1,3 +1,6 @@
+// Preserve the implementation and saved preferences until the post-launch release.
+export const postLaunchSectionsEnabled: boolean = false;
+
 export const dailyNavigation = [
   { id: "messages", label: "Messages", icon: "✉" },
   { id: "mint", label: "Mint", icon: "M" },
