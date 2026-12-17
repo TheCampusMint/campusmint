@@ -73,9 +73,17 @@ test("event hook clears prior campus immediately and ignores out-of-order reads"
   let cleanup;
   let effect;
   const requests = [];
+  let now = 100_000_000;
+  let tick;
+  let becameVisible;
+  const document = {
+    visibilityState: "visible",
+    addEventListener(_name, handler) { becameVisible = handler; },
+    removeEventListener(_name, handler) { if (becameVisible === handler) becameVisible = undefined; },
+  };
   const { useCampusEvents: runWithMockHooks } = compile("../hooks/useCampusEvents.ts", {
     react: {
-      useState(initial) { state ??= initial; return [state, (next) => { state = next; }]; },
+      useState(initial) { state ??= initial; return [state, (next) => { state = typeof next === "function" ? next(state) : next; }]; },
       useEffect(callback, dependencies) {
         if (!previousDependencies || dependencies.some((value, index) => value !== previousDependencies[index])) {
           previousDependencies = dependencies;
@@ -87,6 +95,9 @@ test("event hook clears prior campus immediately and ignores out-of-order reads"
     "@/data/universities": { universities: { harvard: { accessibleCampuses: ["harvard"] }, duke: { accessibleCampuses: ["duke"] } } },
     "@/lib/runtime/campusPreview": { campusReadScope },
   }, {
+    Date: { now: () => now },
+    document,
+    window: { setInterval(handler) { tick = handler; return 1; }, clearInterval() { tick = undefined; } },
     fetch: (url, options) => new Promise((resolve) => requests.push({ url, options, resolve })),
   });
   const render = (campus, account = "owner") => {
@@ -108,6 +119,22 @@ test("event hook clears prior campus immediately and ignores out-of-order reads"
   await resolve(2, [{ id: "duke-event" }]);
   await resolve(1, [{ id: "late-harvard-event" }]);
   assert.deepEqual(render("duke").events, [{ id: "duke-event" }]);
+  now += 30 * 60 * 1000;
+  document.visibilityState = "hidden";
+  tick();
+  assert.equal(requests.length, 3);
+  document.visibilityState = "visible";
+  becameVisible();
+  tick();
+  assert.equal(requests.length, 4);
+  requests[3].resolve({ ok: false, status: 503, json: async () => ({ ok: false }) });
+  await new Promise((done) => setImmediate(done));
+  assert.deepEqual(render("duke").events, [{ id: "duke-event" }]);
+  now += 30 * 60 * 1000;
+  tick();
+  requests[4].resolve({ ok: false, status: 403 });
+  await new Promise((done) => setImmediate(done));
+  assert.deepEqual(render("duke").events, []);
   assert.deepEqual(render("duke", "another-account").events, []);
   cleanup?.();
 });
