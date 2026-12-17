@@ -7,6 +7,7 @@ export function apiPolicy(path: string, method: string): ApiPolicy {
   if (path === "/api/student-verification/request") return { name: "otp.request", auth: false, limit: 8, accountLimit: 4, window: 600 };
   if (path === "/api/student-verification/verify") return { name: "otp.verify", auth: false, limit: 30, accountLimit: 10, window: 600 };
   if (path === "/api/native/session/refresh") return { name: "session.refresh", auth: false, limit: 60, accountLimit: 30, window: 600 };
+  if (path === "/api/guest/feed" && method === "GET") return { name: "guest.feed", auth: false, limit: 30, accountLimit: 30, window: 60 };
   if (path === "/api/native/config") return { name: "native.config", auth: false, limit: 120, accountLimit: 120, window: 60 };
   if (path === "/api/account/me") return { name: "account.session", auth: false, limit: 240, accountLimit: 120, window: 60 };
   if (path === "/api/account/logout") return { name: "account.logout", auth: false, limit: 60, accountLimit: 30, window: 60 };
