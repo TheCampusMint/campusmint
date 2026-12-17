@@ -33,3 +33,9 @@ test("real adapter falls back only when Localist route is missing and rejects ma
   fetch.mock.mockImplementation(async () => Response.json({notEvents:[]}));
   await assert.rejects(texasAmCalendarAdapter.fetchEvents({startsAt,endsAt}), /unexpected format/);
 });
+test("real normalization discards holiday bus notices and retains an actual lake meetup", () => {
+  const warnings = ["Transit Break Service", "Transit Service Ends Early", "Transit: No Service"].map((title, i) => ({...row, id:301+i, title}));
+  const running = {...row,id:305,title:"Early Lake Run",location_title:"Lake Bryan",group_title:"Aggie Running Club"};
+  const results = normalizeTexasAmLiveWhalePayload([...warnings,running], startsAt, endsAt);
+  assert.deepEqual(results.map(item => [item.title, item.category]), [["Early Lake Run","Sports"]]);
+});

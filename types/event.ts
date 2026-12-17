@@ -14,6 +14,9 @@ export type Event = {
   description: string;
   campus: string;
   category: EventCategory;
+  listingKind?: "event" | "meetup" | "flyer" | "poster";
+  venueSetting?: "indoor" | "outdoor" | "unknown";
+  organizerKind?: "club" | "unknown";
   date: string;
   time: string;
   eventStartAt: string;

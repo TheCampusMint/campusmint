@@ -1,9 +1,11 @@
 import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { insideNearby, listingLocality, safeWebUrl, type Coordinates, type NearbyItem } from "./nearby";
+import { classifyStoredCampusListing, isTexasAmCalendarListing } from "../events/listingQuality";
 import { bryanEvents } from "./bryan";
 export function eventItem(row: Record<string, unknown>): NearbyItem {
-  return {...listingLocality(row.city),id:String(row.id),title:String(row.title),description:String(row.brief_description ?? ""),address:String(row.address ?? row.location_name ?? ""),latitude:Number(row.latitude),longitude:Number(row.longitude),timeZone:String(row.timezone ?? "UTC"),startsAt:String(row.starts_at),endsAt:row.ends_at ? String(row.ends_at) : undefined,source:String(row.source_name),sourceUrl:safeWebUrl(row.source_url) ?? "",website:safeWebUrl(row.source_url),image:safeWebUrl(row.image_url)};
+  const quality = isTexasAmCalendarListing(row) ? classifyStoredCampusListing(row) : null;
+  return {...listingLocality(row.city), ...(quality && {listingKind: quality.listingKind, venueSetting: quality.venueSetting, organizerKind: quality.organizerKind, category: quality.category}),id:String(row.id),title:String(row.title),description:String(row.brief_description ?? ""),address:String(row.address ?? row.location_name ?? ""),latitude:Number(row.latitude),longitude:Number(row.longitude),timeZone:String(row.timezone ?? "UTC"),startsAt:String(row.starts_at),endsAt:row.ends_at ? String(row.ends_at) : undefined,source:String(row.source_name),sourceUrl:safeWebUrl(row.source_url) ?? "",website:safeWebUrl(row.source_url),image:safeWebUrl(row.image_url)};
 }
 export const publicEventSources = ["university","city","tourism","venue","trusted_public"];
 export async function nearbyEvents(origin: Coordinates) {
@@ -15,7 +17,7 @@ export async function nearbyEvents(origin: Coordinates) {
     bryanEvents(origin),
   ]);
   const failed = stored.status === "rejected" || !!stored.value.error || bryan.status === "rejected";
-  const rows = stored.status === "fulfilled" && !stored.value.error ? (stored.value.data ?? []).filter(r=>r.latitude != null && r.longitude != null).map(eventItem) : [];
+  const rows = stored.status === "fulfilled" && !stored.value.error ? (stored.value.data ?? []).filter(r=>r.latitude != null && r.longitude != null && (!isTexasAmCalendarListing(r) || classifyStoredCampusListing(r).decision === "publish")).map(eventItem) : [];
   const all = [...rows,...(bryan.status === "fulfilled" ? bryan.value : [])].filter(i=>insideNearby(origin,i));
   const seen = new Set<string>();
   return { items:all.filter(i=>{const key=`${i.title.toLowerCase().trim()}:${i.startsAt?.slice(0,10)}`;if(seen.has(key))return false;seen.add(key);return true;}).sort((a,b)=>Date.parse(a.startsAt ?? "")-Date.parse(b.startsAt ?? "")), partial:failed };

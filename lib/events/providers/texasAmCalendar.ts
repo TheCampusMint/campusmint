@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { EventCategory } from "../../../types/event.ts";
+import { classifyCampusListing } from "../listingQuality.ts";
 import { texasCalendarRanges } from "../refreshWindow.ts";
 import type { DiscoveredEvent } from "../systemEventIngestion.ts";
 import type { EventSourceAdapter } from "./types.ts";
@@ -13,15 +13,6 @@ const number = (value: unknown) => typeof value === "number" && Number.isFinite(
 function plainText(value: unknown, maximum = 360) {
   const text = string(value)?.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() ?? "";
   return text.slice(0, maximum);
-}
-
-function categoryFor(title: string, description: string): EventCategory {
-  const value = `${title} ${description}`.toLocaleLowerCase();
-  if (/volunteer|service|charity|donation/.test(value)) return "Volunteer";
-  if (/career|employer|internship|job fair/.test(value)) return "Career";
-  if (/football|game day|athletic|sport/.test(value)) return "Sports";
-  if (/student org|organization|club/.test(value)) return "Clubs";
-  return "Social";
 }
 
 export function normalizeTexasAmCalendarPayload(payload: unknown, verifiedAt = new Date().toISOString()): DiscoveredEvent[] {
@@ -38,6 +29,8 @@ export function normalizeTexasAmCalendarPayload(payload: unknown, verifiedAt = n
     const start = new Date(startsAt); if (!Number.isFinite(start.getTime())) return [];
     const end = endsAt ? new Date(endsAt) : null;
     const description = plainText(event.description_text ?? event.description);
+    const quality = classifyCampusListing({title, description, organizer: record(event.department)?.name, location});
+    if (quality.decision !== "publish") return [];
     const geo = record(event.geo);
     const latitude = number(geo?.latitude); const longitude = number(geo?.longitude);
     return [{
@@ -45,7 +38,7 @@ export function normalizeTexasAmCalendarPayload(payload: unknown, verifiedAt = n
       title,
       description,
       campus: "tamu",
-      category: categoryFor(title, description),
+      category: quality.category,
       date: new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(start),
       time: new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }).format(start),
       eventStartAt: start.toISOString(),

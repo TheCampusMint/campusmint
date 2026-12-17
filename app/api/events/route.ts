@@ -1,3 +1,4 @@
+import { classifyStoredCampusListing, isTexasAmCalendarListing } from "@/lib/events/listingQuality";
 import { NextResponse } from "next/server";
 
 import { universities, type UniversityId } from "@/data/universities";
@@ -54,12 +55,14 @@ export async function GET(request: Request) {
       .or(`ends_at.gt.${new Date().toISOString()},and(ends_at.is.null,starts_at.gt.${new Date().toISOString()})`)
       .order("starts_at", { ascending: true }).limit(campusEventReadLimit);
     if (error) throw error;
-    const events: Event[] = (data ?? []).map((row) => {
+    const events: Event[] = (data ?? []).flatMap((row): Event[] => {
+      const quality = isTexasAmCalendarListing(row) ? classifyStoredCampusListing(row) : null;
+      if (quality && quality.decision !== "publish") return [];
       const timeZone = row.timezone || universities[row.campus_id as UniversityId]?.timeZone || "UTC";
       const start = new Date(row.starts_at);
-      return {
+      return [{
         id: row.id, title: row.title, description: row.brief_description ?? "", campus: row.campus_id,
-        category: category(row.category), date: new Intl.DateTimeFormat("en-US", { timeZone, weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(start),
+        category: quality?.category ?? category(row.category), ...(quality && {listingKind: quality.listingKind, venueSetting: quality.venueSetting, organizerKind: quality.organizerKind}), date: new Intl.DateTimeFormat("en-US", { timeZone, weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(start),
         time: new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(start),
         eventStartAt: row.starts_at, ...(row.ends_at ? { eventEndAt: row.ends_at } : {}), timeZone,
         location: row.location_name, address: row.address, city: row.city,
@@ -70,7 +73,7 @@ export async function GET(request: Request) {
         sourceTrust: row.source_kind === "brand" ? "authenticated_organizer" : "verified_source",
         distanceFromCampusMiles: row.distance_from_campus_miles === null ? null : Number(row.distance_from_campus_miles),
         source: { sourceTitle: row.source_name, sourceUrl: row.source_url ?? "", sourceType: sourceType(row.source_kind), sourceEventId: row.source_event_id, sourceUpdatedAt: row.source_updated_at, ingestedAt: row.ingested_at, verifiedAt: row.verified_at, officialImageUrl: row.image_url },
-      };
+      }];
     });
     return NextResponse.json({ ok: true, events }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
