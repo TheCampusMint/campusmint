@@ -6,6 +6,9 @@ import { areDeveloperControlsEnabled } from "@/lib/runtime/fixturePolicy";
 import { eventCategories, type Event, type EventCategory } from "@/types/event";
 
 export const dynamic = "force-dynamic";
+// Both clients progressively render the shared catalog. Keep this bounded at
+// the official importer ceiling so upcoming listings aren't silently cut at 250.
+const campusEventReadLimit = 800;
 
 function category(value: unknown): EventCategory {
   return eventCategories.includes(value as EventCategory) ? value as EventCategory : "Social";
@@ -49,7 +52,7 @@ export async function GET(request: Request) {
     const { data, error } = await createSupabaseAdminClient().from("campus_events").select("id,title,brief_description,campus_id,category,timezone,starts_at,ends_at,location_name,address,city,latitude,longitude,organizer,audience,status,is_campus_mint_system_post,author_brand_id,author_user_id,source_kind,distance_from_campus_miles,source_name,source_url,source_event_id,source_updated_at,ingested_at,verified_at,image_url")
       .in("campus_id", accessible).in("status", ["scheduled", "updated"])
       .or(`ends_at.gt.${new Date().toISOString()},and(ends_at.is.null,starts_at.gt.${new Date().toISOString()})`)
-      .order("starts_at", { ascending: true }).limit(250);
+      .order("starts_at", { ascending: true }).limit(campusEventReadLimit);
     if (error) throw error;
     const events: Event[] = (data ?? []).map((row) => {
       const timeZone = row.timezone || universities[row.campus_id as UniversityId]?.timeZone || "UTC";
