@@ -16,9 +16,24 @@ export type NearbyItem = {
   googlePlaceId?: string; campusMintPlaceId?: string;
   id: string; title: string; description: string; address: string; latitude: number; longitude: number;
   website?: string | null; image?: string | null; imageCredit?: string; imageCreditUrl?: string | null; imageSourceUrl?: string | null; attributions?: {name:string;url:string|null}[];
+  city?: string; region?: string; countryCode?: string;
   source: string; sourceUrl: string; startsAt?: string; endsAt?: string; timeZone?: string; rating?: number | null; ratingCount?: number | null;
   reviews?: { author: string; authorUrl?: string; avatar?: string; text: string; rating: number; url?: string }[];
 };
+// Only accept an explicit locality field; never parse a city out of a street,
+// change a user's search radius, or infer another city from the provider name.
+export function listingLocality(city: unknown, region?: unknown, country?: unknown) {
+  const label = (value: unknown) => {
+    if (typeof value !== "string" || value.length > 160 || /[<>\u0000-\u001f\u007f]/u.test(value)) return undefined;
+    const normalized = value.normalize("NFC").trim().replace(/\s+/gu, " ");
+    return normalized && normalized.length <= 80 && /\p{L}/u.test(normalized) ? normalized : undefined;
+  };
+  const named = label(city);
+  if (!named) return {};
+  const area = label(region);
+  const code = typeof country === "string" ? country.trim().toUpperCase() : "";
+  return { city: named, ...(area ? { region: area } : {}), ...(/^[A-Z]{2}$/.test(code) ? { countryCode: code } : {}) };
+}
 export function safeWebUrl(value: unknown, base?: string): string | null {
   if (typeof value !== "string" || !value) return null;
   try { const url = new URL(value, base); return ["https:", "http:"].includes(url.protocol) ? url.href : null; } catch { return null; }

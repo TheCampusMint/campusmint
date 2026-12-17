@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {canRecordPreference} from '../lib/social/preferencePermissions.ts';
-import {coordinates,insideNearby,rankNearbyFood,safeWebUrl} from '../lib/discovery/nearby.ts';
+import {coordinates,insideNearby,listingLocality,rankNearbyFood,safeWebUrl} from '../lib/discovery/nearby.ts';
 import {bryanDates} from '../lib/discovery/sourceDates.ts';
 import {canShareMint} from '../lib/sharing/publicPolicy.ts';
 import {learnFeedSignals,preferenceScore,recommendationAllowed,mergeFeedSignals,exploreRankedFeed} from '../lib/social/feedPreferences.ts';
@@ -66,4 +66,12 @@ test('preference writes cannot reveal private post metadata through guessed IDs'
 test('content feedback does not suppress unrelated posts just for sharing a broad word',()=>{
  const negative={mintId:'source',authorId:'source-author',topics:['campus','cats'],weight:0,reason:'content',updatedAt:new Date(now).toISOString()};
  assert.equal(recommendationAllowed({...post('other','Campus dogs playing','other-author'),hashtags:['campus','dogs']},[negative],'seed'),true);
+});
+
+test("discovery exposes only declared city metadata, never guesses a place", () => {
+ assert.deepEqual(listingLocality("  New  Orleans ", "LA", "us"), {city:"New Orleans",region:"LA",countryCode:"US"});
+ assert.deepEqual(listingLocality("Québec", "QC", "CA"), {city:"Québec",region:"QC",countryCode:"CA"});
+ assert.deepEqual(listingLocality("Bryan"), {city:"Bryan"});
+ assert.deepEqual(listingLocality("<b>Bryan</b>", "TX", "US"), {});
+ assert.deepEqual(listingLocality(null, "TX", "US"), {});
 });

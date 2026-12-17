@@ -1,9 +1,9 @@
 import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
-import { insideNearby, safeWebUrl, type Coordinates, type NearbyItem } from "./nearby";
+import { insideNearby, listingLocality, safeWebUrl, type Coordinates, type NearbyItem } from "./nearby";
 import { bryanEvents } from "./bryan";
 export function eventItem(row: Record<string, unknown>): NearbyItem {
-  return {id:String(row.id),title:String(row.title),description:String(row.brief_description ?? ""),address:String(row.address ?? row.location_name ?? ""),latitude:Number(row.latitude),longitude:Number(row.longitude),timeZone:String(row.timezone ?? "UTC"),startsAt:String(row.starts_at),endsAt:row.ends_at ? String(row.ends_at) : undefined,source:String(row.source_name),sourceUrl:safeWebUrl(row.source_url) ?? "",website:safeWebUrl(row.source_url),image:safeWebUrl(row.image_url)};
+  return {...listingLocality(row.city),id:String(row.id),title:String(row.title),description:String(row.brief_description ?? ""),address:String(row.address ?? row.location_name ?? ""),latitude:Number(row.latitude),longitude:Number(row.longitude),timeZone:String(row.timezone ?? "UTC"),startsAt:String(row.starts_at),endsAt:row.ends_at ? String(row.ends_at) : undefined,source:String(row.source_name),sourceUrl:safeWebUrl(row.source_url) ?? "",website:safeWebUrl(row.source_url),image:safeWebUrl(row.image_url)};
 }
 export const publicEventSources = ["university","city","tourism","venue","trusted_public"];
 export async function nearbyEvents(origin: Coordinates) {
