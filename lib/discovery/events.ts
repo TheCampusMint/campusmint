@@ -7,7 +7,13 @@ import { bryanEvents } from "./bryan";
 import { curatedLocalEvents } from "./curatedLocalEvents";
 export function eventItem(row: Record<string, unknown>): NearbyItem {
   const quality = isTexasAmCalendarListing(row) ? classifyStoredCampusListing(row) : null;
-  return {...listingLocality(row.city), ...(quality && {listingKind: quality.listingKind, venueSetting: quality.venueSetting, organizerKind: quality.organizerKind, category: quality.category}),id:String(row.id),title:String(row.title),description:String(row.brief_description ?? ""),address:String(row.address ?? row.location_name ?? ""),latitude:Number(row.latitude),longitude:Number(row.longitude),timeZone:String(row.timezone ?? "UTC"),startsAt:String(row.starts_at),endsAt:row.ends_at ? String(row.ends_at) : undefined,source:String(row.source_name),sourceUrl:safeWebUrl(row.source_url) ?? "",website:safeWebUrl(row.source_url),image:safeWebUrl(row.image_url)};
+  const approved = row.is_campus_mint_system_post === true &&
+    typeof row.verified_at === "string" && Number.isFinite(Date.parse(row.verified_at)) &&
+    row.author_user_id === null && row.author_brand_id === null && typeof row.source_kind === "string" &&
+    publicEventSources.includes(row.source_kind);
+  const provenance = approved ? {systemGenerated:true as const, sourceTrust:"verified_source" as const,
+    sourceVerifiedAt:String(row.verified_at), ...(typeof row.organizer === "string" ? {organizer:row.organizer} : {})} : {};
+  return {...provenance,...listingLocality(row.city), ...(quality && {listingKind: quality.listingKind, venueSetting: quality.venueSetting, organizerKind: quality.organizerKind, category: quality.category}),id:String(row.id),title:String(row.title),description:String(row.brief_description ?? ""),address:String(row.address ?? row.location_name ?? ""),latitude:Number(row.latitude),longitude:Number(row.longitude),timeZone:String(row.timezone ?? "UTC"),startsAt:String(row.starts_at),endsAt:row.ends_at ? String(row.ends_at) : undefined,source:String(row.source_name),sourceUrl:safeWebUrl(row.source_url) ?? "",website:safeWebUrl(row.source_url),image:safeWebUrl(row.image_url)};
 }
 export const publicEventSources = ["university","city","tourism","venue","trusted_public"];
 export async function nearbyEvents(origin: Coordinates) {

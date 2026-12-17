@@ -16,6 +16,7 @@ export type NearbyItem = {
   listingKind?: "event" | "meetup" | "flyer" | "poster";
   venueSetting?: "indoor" | "outdoor" | "unknown";
   organizerKind?: "club" | "unknown";
+  organizer?: string; systemGenerated?: true; sourceTrust?: "verified_source"; sourceVerifiedAt?: string;
   category?: import("../../types/event").EventCategory;
   googlePlaceId?: string; campusMintPlaceId?: string;
   id: string; title: string; description: string; address: string; latitude: number; longitude: number;

@@ -4,7 +4,8 @@ import { insideNearby, type Coordinates, type NearbyItem } from "./nearby.ts";
 // for venue-level geofencing: Century Square (OSM way 544650597); church site
 // historical marker (HMDB 170268). Display the organizer's published address.
 // Editorial fallback; never copy source images or scrape a calendar in request time.
-const century = { city:"College Station", region:"Texas", countryCode:"US",
+const verified = { systemGenerated: true, sourceTrust: "verified_source", sourceVerifiedAt: "2026-12-17T21:59:00Z" } as const;
+const century = { ...verified, organizer:"Century Square", city:"College Station", region:"Texas", countryCode:"US",
   latitude:30.62571, longitude:-96.33893, category:"Social", source:"Century Square",
   address:"170 Century Square Dr, College Station, TX 77840",
   timeZone:"America/Chicago", listingKind:"event" } as const;
@@ -17,7 +18,7 @@ const items: readonly NearbyItem[] = [
     description:"Free live music and fireside s’mores on The Green.",
     startsAt:"2027-01-22T23:00:00Z", endsAt:"2027-01-23T02:00:00Z", venueSetting:"outdoor",
     sourceUrl:"https://www.century-square.com/events/detail/smores-strings" },
-  { city:"Bryan", region:"Texas", countryCode:"US",
+  { ...verified, organizer:"Concerts on Carter Creek", city:"Bryan", region:"Texas", countryCode:"US",
     latitude:30.6616167, longitude:-96.3635667,
     id:"aa23450f-0bd7-41ce-ae41-e0b933cbf203", title:"Brazos Valley Big Band at Concerts on Carter Creek",
     description:"A free local jazz concert, open to the community.",

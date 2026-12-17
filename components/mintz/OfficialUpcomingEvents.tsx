@@ -6,7 +6,7 @@ import { eventHTTPS, publicEventShare, sharedEventText } from "@/lib/events/publ
 import { PublicEventActions } from "@/components/events/PublicEventActions";
 import type { Event } from "@/types/event";
 import type { Mint } from "@/types/mint";
-import { groupOfficialUpcomingEvents, type OfficialEventRow } from "@/lib/events/opasGroup";
+import { groupOfficialUpcomingEvents, type OfficialEventRow } from "@/lib/events/officialGrouping";
 import { isUpcomingDiscoverableEvent } from "@/lib/events/systemEventIngestion";
 
 import { weatherChoices, type CampusWeather, type VenueChoice } from "@/lib/discovery/weatherChoices";
@@ -44,7 +44,7 @@ export function OfficialUpcomingEvents({ events, visibleMintz, now, campus, owne
   const saves = usePublicListingSaves(readOnly ? "" : owner);
   const [saveNotice, setSaveNotice] = useState("");
   const [activeID, setActiveID] = useState<string | null>(null);
-  const [opasOpen, setOpasOpen] = useState(false);
+  const [openGroup, setOpenGroup] = useState<{key: string; title: string} | null>(null);
   const headingID = useId();
   const [limit, setLimit] = useState(batchSize);
   const [choice, setChoice] = useState<VenueChoice>("auto");
@@ -90,8 +90,8 @@ export function OfficialUpcomingEvents({ events, visibleMintz, now, campus, owne
 
   const cards = useMemo(() => groupOfficialUpcomingEvents(upcoming), [upcoming]);
   if (!upcoming.length) return null;
-  const opasGroup = cards.find(item => item.kind === "opas");
-  const opasRows = opasGroup?.kind === "opas" ? opasGroup.rows : [];
+  const group = openGroup ? cards.find(item => item.kind === "group" && item.key === openGroup.key) : undefined;
+  const groupRows = group?.kind === "group" ? group.rows : [];
   const active = upcoming.find(({ event }) => event.id === activeID);
   const saved = active ? saves.events.some(item => item.id === active.event.id) : false;
   const canSave = !readOnly && Boolean(owner) && Boolean(active && publicEventShare(active.event));
@@ -120,18 +120,18 @@ export function OfficialUpcomingEvents({ events, visibleMintz, now, campus, owne
     {choice === "auto" && <p className="mt-1 text-xs text-[var(--app-text-secondary)]">{forecast ? `Campus forecast suggests ${forecast === "indoor" ? "indoor" : "outdoor"} events starting soon.` : "Campus weather unavailable; keeping the usual order."}</p>}
     <ul className="space-y-3">
       {cards.slice(0, limit).map(item => {
-        if (item.kind === "opas") {
+        if (item.kind === "group") {
           const next = item.rows[0];
-          return <li key="official-opas-group">
+          return <li key={item.key}>
             <article className="relative overflow-hidden rounded-3xl border border-[var(--app-border)] bg-[var(--app-surface)]">
               <EventPicture event={next.event} href={next.href} />
               <div className="space-y-1 p-4">
-                <h3 className="text-xl font-black text-[var(--app-text-primary)]">OPAS events</h3>
-                <p className="text-sm text-[var(--app-text-secondary)]">{item.rows.length} upcoming performances</p>
+                <h3 className="text-xl font-black text-[var(--app-text-primary)]">{item.title}</h3>
+                <p className="text-sm text-[var(--app-text-secondary)]">{item.rows.length} upcoming listings</p>
               </div>
-              <button type="button" onClick={() => { setActiveID(null); setOpasOpen(true); }}
+              <button type="button" onClick={() => { setActiveID(null); setOpenGroup({key: item.key, title: item.title}); }}
                 className="absolute inset-0 rounded-3xl focus-visible:outline-2 focus-visible:outline-offset-[-4px]"
-                aria-haspopup="dialog" aria-label={`OPAS events, ${item.rows.length} upcoming performances`} />
+                aria-haspopup="dialog" aria-label={`${item.title}, ${item.rows.length} upcoming listings`} />
             </article>
           </li>;
         }
@@ -156,11 +156,11 @@ export function OfficialUpcomingEvents({ events, visibleMintz, now, campus, owne
       className="min-h-11 rounded-full border border-[var(--app-border)] px-4 text-sm font-bold text-[var(--app-text-primary)]">
       Show {Math.min(batchSize, cards.length - limit)} more listings
     </button>}
-    {opasOpen && (opasRows.length > 0 || active) && <OpasEventSheet rows={opasRows} active={active} now={now}
-      close={() => { setActiveID(null); setOpasOpen(false); }} onChoose={id => { setSaveNotice(""); setActiveID(id); }}
+    {openGroup && <GroupedEventSheet groupTitle={openGroup.title} rows={groupRows} active={active} now={now}
+      close={() => { setActiveID(null); setOpenGroup(null); }} onChoose={id => { setSaveNotice(""); setActiveID(id); }}
       back={() => setActiveID(null)} save={active && canSave ? () => toggleSave(active.event) : undefined}
       saved={saved} saveNotice={saveNotice} />}
-    {!opasOpen && active && <OfficialEventSheet key={active.event.id} {...active} now={now}
+    {!openGroup && active && <OfficialEventSheet key={active.event.id} {...active} now={now}
       close={() => setActiveID(null)} save={canSave ? () => toggleSave(active.event) : undefined} saved={saved} saveNotice={saveNotice} />}
   </section>;
 }
@@ -218,8 +218,8 @@ function OfficialEventSheet({ event, href, now, close, save, saved, saveNotice }
 }
 
 
-function OpasEventSheet({rows, active, close, onChoose, back, now, save, saved, saveNotice}: {
-  rows: OfficialEventRow[]; active?: OfficialEventRow; close: () => void; onChoose: (id: string) => void;
+function GroupedEventSheet({groupTitle, rows, active, close, onChoose, back, now, save, saved, saveNotice}: {
+  groupTitle: string; rows: OfficialEventRow[]; active?: OfficialEventRow; close: () => void; onChoose: (id: string) => void;
   back: () => void; now: number; save?: () => void; saved: boolean; saveNotice: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -237,14 +237,14 @@ function OpasEventSheet({rows, active, close, onChoose, back, now, save, saved, 
   return <dialog ref={dialog} aria-labelledby={titleID} onClose={close}
     className="fixed inset-x-0 bottom-0 top-auto m-auto mb-0 max-h-[85dvh] w-full max-w-[430px] overflow-y-auto rounded-t-3xl border border-[var(--app-border)] bg-[var(--app-surface)] p-0 text-[var(--app-text-primary)] backdrop:bg-black/55">
     <div className="sticky top-0 z-10 flex items-center justify-between bg-[var(--app-surface)] px-3 pt-1">
-      {active ? <button type="button" onClick={back} className="min-h-11 px-2 text-sm font-bold underline">Back to OPAS events</button> : <span />}
-      <button type="button" onClick={() => dialog.current?.close()} aria-label="Close OPAS events"
+      {active ? <button type="button" onClick={back} className="min-h-11 px-2 text-sm font-bold underline">Back to {groupTitle}</button> : <span />}
+      <button type="button" onClick={() => dialog.current?.close()} aria-label={`Close ${groupTitle}`}
         className="min-h-11 min-w-11 rounded-full px-3 text-xl focus-visible:outline-2">×</button>
     </div>
     {active ? <OfficialEventSheetBody {...active} now={now} headingID={titleID} heading={heading}
       save={save} saved={saved} saveNotice={saveNotice} /> : <div className="space-y-3 p-4 pb-8">
-      <h2 id={titleID} tabIndex={-1} ref={heading} className="text-2xl font-black">OPAS events</h2>
-      <p className="text-sm text-[var(--app-text-secondary)]">Choose a performance to see its details.</p>
+      <h2 id={titleID} tabIndex={-1} ref={heading} className="text-2xl font-black">{groupTitle}</h2>
+      <p className="text-sm text-[var(--app-text-secondary)]">{rows.length ? "Choose a listing to see its details." : "No upcoming listings remain in this group."}</p>
       <ul className="space-y-2">
         {rows.map(({event}) => <li key={event.id}>
           <button type="button" onClick={() => onChoose(event.id)} className="min-h-11 w-full rounded-2xl border border-[var(--app-border)] px-3 py-3 text-left focus-visible:outline-2">
