@@ -85,7 +85,7 @@ export function EventsSection({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => setActiveCategory(category)}
-                className="rounded-full border px-4 py-2 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="cm-glide-pill rounded-full border px-4 py-2 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2"
                 style={{
                   backgroundColor: isActive ? theme.primary : "var(--app-surface)",
                   borderColor: isActive ? theme.primary : "#cbd5e1",

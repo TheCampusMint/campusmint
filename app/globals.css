@@ -642,3 +642,30 @@ summary {
 .cm-publish-leaf { animation: cm-publish-leaf-flight 620ms cubic-bezier(.22,.8,.26,1) both; }
 .cm-publish-leaf[data-reduced-motion="true"] { animation: none; }
 @media (prefers-reduced-motion: reduce) { .cm-publish-leaf { animation: none; } }
+
+/* Motion is supplemental: controls retain the same action and hit area. */
+.cm-publish-progress { display:block; width:1.25rem; height:1.25rem; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; }
+.cm-feed-skeleton { display:block; width:min(100%, 18rem); height:1rem; margin:0 auto .6rem; border-radius:999px; background:var(--app-border); }
+@media (prefers-reduced-motion: no-preference) {
+  .cm-toggle-track:active { scale:.94 1.08; transition:scale 150ms ease-out; }
+  .cm-glide-pill[aria-pressed="true"] { animation:cm-pill-glide 180ms ease-out both; }
+  .cm-search-expand { transform-origin:left center; animation:cm-search-grow 150ms ease-out both; }
+  .cm-origin-menu[open] > div { transform-origin:left top; animation:cm-menu-grow 150ms ease-out both; }
+  .cm-liquid-heart[data-filled="true"] { animation:cm-heart-fill 320ms cubic-bezier(.2,.75,.3,1) both; }
+  .cm-publish-progress { animation:cm-progress-turn 850ms linear infinite; }
+  .cm-feed-skeleton { animation:cm-feed-pulse 950ms ease alternate infinite; }
+  .cm-hold { position:relative; overflow:hidden; }
+  .cm-hold[data-holding="true"]::before { content:""; position:absolute; inset:auto 0 0; height:3px; background:currentColor; transform-origin:left; animation:cm-hold-fill 550ms linear both; }
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .cm-magnetic:hover { translate:var(--cm-magnet-x,0) var(--cm-magnet-y,0); }
+}
+[data-reduced-motion="true"] .cm-magnetic { translate:none!important; }
+[data-reduced-motion="true"] .cm-toggle-track { scale:none!important; }
+@keyframes cm-pill-glide { from { background-position:100%; translate:-3px 0; } to { background-position:0; translate:0 0; } }
+@keyframes cm-search-grow { from { scale:.97 1; opacity:.75; } to { scale:1; opacity:1; } }
+@keyframes cm-menu-grow { from { scale:.98 .96; opacity:.7; } to { scale:1; opacity:1; } }
+@keyframes cm-heart-fill { 0% { scale:.82 .72; clip-path:inset(70% 0 0); } 55% { scale:1.22 1.14; clip-path:inset(0); } 78% { scale:.93 .99; } 100% { scale:1; } }
+@keyframes cm-progress-turn { to { rotate:360deg; } }
+@keyframes cm-feed-pulse { to { opacity:.55; } }
+@keyframes cm-hold-fill { from { transform:scaleX(0); } to { transform:scaleX(1); } }

@@ -1,5 +1,7 @@
 "use client";
 
+import { MotionDeleteButton } from "./MotionDeleteButton";
+
 import { useCallback, useState } from "react";
 import { useCampusPreview } from "@/components/developer/CampusPreviewContext";
 
@@ -272,7 +274,7 @@ export function MintCard(props: MintCardProps) {
               </div>
             </div>
 
-            <details className="mt-2">
+            <details className="cm-origin-menu mt-2">
               <summary className="w-fit cursor-pointer text-[11px] font-bold text-slate-400">More</summary>
               <div className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-slate-50 p-3">
                 <button type="button" onClick={() => confirmPrivateAppreciation({ clientX: window.innerWidth / 2, clientY: window.innerHeight / 2 })} className="rounded-full border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">{props.privateAppreciated ? "Privately appreciated" : "Appreciate privately"}</button>
@@ -282,7 +284,7 @@ export function MintCard(props: MintCardProps) {
                     <button type="button" onClick={() => props.onUpdate({ caption: captionDraft })} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Save caption</button>
                     <button type="button" onClick={() => props.onUpdate({ commentsEnabled: !mint.commentsEnabled })} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">{mint.commentsEnabled ? "Disable comments" : "Enable comments"}</button>
                     <button type="button" onClick={props.onArchive} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Archive</button>
-                    <button type="button" onClick={props.onDelete} className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-bold text-rose-700">Delete</button>
+                    <MotionDeleteButton onDelete={props.onDelete} />
                   </>
                 ) : <button type="button" onClick={() => props.onReport("other")} className="rounded-full border border-slate-200 px-3 py-2 text-xs font-bold text-slate-500">Report Mint</button>}
               </div>

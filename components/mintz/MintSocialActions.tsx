@@ -72,7 +72,14 @@ export function ShareAction({
   tone?: "light" | "dark";
 }) {
   return (
-    <button type="button" onClick={onClick} aria-label="Share Mint" className={`${baseAction} ${tone === "dark" ? "text-white" : "text-slate-600"}`}>
+    <button type="button" onClick={onClick} aria-label="Share Mint"
+      onPointerMove={(event) => {
+        if (event.pointerType !== "mouse" || !window.matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)").matches) return;
+        const b = event.currentTarget.getBoundingClientRect();
+        event.currentTarget.style.setProperty("--cm-magnet-x", `${Math.max(-3, Math.min(3, (event.clientX - b.left - b.width / 2) * .13))}px`);
+        event.currentTarget.style.setProperty("--cm-magnet-y", `${Math.max(-3, Math.min(3, (event.clientY - b.top - b.height / 2) * .13))}px`);
+      }}
+      className={`cm-magnetic ${baseAction} ${tone === "dark" ? "text-white" : "text-slate-600"}`}>
       <ShareGlyph />
       <span className="sr-only">Share</span>
     </button>
@@ -101,7 +108,7 @@ export function PublicEndorsementAction({
         filter: "drop-shadow(0 2px 4px rgba(0,0,0,.9))",
       }}
     >
-      <span className={endorsed ? "cm-state-pop" : ""}>
+      <span className="cm-liquid-heart" data-filled={endorsed}>
         <HeartGlyph filled={endorsed} />
       </span>
     </button>

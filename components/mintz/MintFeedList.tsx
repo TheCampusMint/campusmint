@@ -122,6 +122,8 @@ export function MintFeedList({
     const root = feedRef.current;
     if (!root) return;
     let frame = 0;
+    let lastY = window.scrollY;
+    let lastTime = performance.now();
     const recenter = () => {
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
@@ -137,6 +139,16 @@ export function MintFeedList({
           else hi = mid;
         }
         const active = slots[lo];
+        const now = performance.now();
+        const elapsed = now - lastTime;
+        const velocity = elapsed > 0 && elapsed < 100 ? (window.scrollY - lastY) / elapsed : 0;
+        lastTime = now;
+        lastY = window.scrollY;
+        const card = active.querySelector("[data-mint-card]");
+        if (!reduceMotion && Math.abs(velocity) > .75 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+            card && typeof card.animate === "function" && !card.getAnimations().some(animation => animation.id === "cm-feed-tilt")) {
+          card.animate([{ rotate: `${Math.sign(velocity) * 1.25}deg` }, { rotate: "0deg" }], { duration: 145, easing: "ease-out", id: "cm-feed-tilt" });
+        }
         const box = active.getBoundingClientRect();
         if (box.bottom <= 0 || box.top >= window.innerHeight) return;
         const id = Number(active.dataset.webFeedSlot);
@@ -147,7 +159,7 @@ export function MintFeedList({
     window.addEventListener("resize", recenter, { passive: true });
     recenter();
     return () => { window.removeEventListener("scroll", recenter); window.removeEventListener("resize", recenter); if (frame) window.cancelAnimationFrame(frame); };
-  }, [mints.length, surfaceActive, resetKey]);
+  }, [mints.length, surfaceActive, resetKey, reduceMotion]);
 
   useEffect(() => {
     const root = feedRef.current;
@@ -742,7 +754,7 @@ export function MintFeedList({
           </div>
         )}
         {mints.length > 0 && generation?.refreshed && !hasOldPosts && <div className="px-5 py-9 text-center"><div aria-label="You're all caught up" className="text-sm font-black text-slate-700"><span aria-hidden="true">✓</span><span className="ml-2">You&apos;re all caught up</span></div></div>}
-        {feedPage?.pending && <p role="status" className="p-5 text-center text-sm">Loading more posts…</p>}
+        {feedPage?.pending && <p role="status" className="p-5 text-center text-sm"><span className="cm-feed-skeleton" aria-hidden="true" />Loading more posts…</p>}
         {feedPage?.error && <p role="status" className="p-5 text-center text-sm">Couldn’t load more posts. <button type="button" className="underline" onClick={() => void loadMoreMintz(true)}>Retry</button></p>}
         {feedPage?.cursor && !feedPage.pending && !feedPage.error && feedPage.scans >= WEB_FEED_MAX_SCANS && <p role="status" className="p-5 text-center text-sm">No visible posts in the recent pages checked. <button type="button" className="underline" onClick={() => void loadMoreMintz(true)}>Continue loading</button></p>}
         {mints.length > 0 && !feedPage?.pending && !feedPage?.error && !feedPage?.cursor && <div className="px-5 pb-24 pt-8 text-center" data-feed-end-state><p className="text-sm font-black text-slate-700">You&apos;re all caught up</p><p className="mt-1 text-xs text-slate-400">{pullDistance >= FEED_REFRESH_THRESHOLD_PX ? "Release to refresh" : pullDistance > 0 ? "Pull up to refresh" : "Pull up to refresh"}</p><button type="button" onClick={onRefresh} className="mt-3 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-black text-slate-600">Refresh feed</button></div>}

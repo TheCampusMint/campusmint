@@ -671,7 +671,7 @@ export function CreateContentFlow({ viewer, users, theme, onCreateMint, onClose,
           {draftNotice && <p role="status" className="mt-3 text-xs text-[var(--app-personal)]">{draftNotice}</p>}
           {submitError && <p role="alert" className="mt-3 text-sm text-[var(--app-danger)]">{submitError}</p>}
         </div>
-        {!draftsOpen && <footer className="flex shrink-0 justify-end px-5 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-1"><button type="submit" form="mint-composer-form" aria-label={submitting ? "Publishing" : "Publish"} title="Publish" disabled={busy || !ready} className="flex h-11 w-11 items-center justify-center rounded-full bg-transparent text-[#52a77d] disabled:opacity-30"><MintLeafIcon className="!h-7 !w-7" /><span className="sr-only">{submitting ? "Publishing…" : "Publish"}</span></button></footer>}
+        {!draftsOpen && <footer className="flex shrink-0 justify-end px-5 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-1"><button type="submit" form="mint-composer-form" aria-label={submitting ? "Publishing" : "Publish"} title="Publish" disabled={busy || !ready} aria-busy={submitting} className="flex h-11 w-11 items-center justify-center rounded-full bg-transparent text-[#52a77d] disabled:opacity-30">{submitting ? <span className="cm-publish-progress" aria-hidden="true" /> : <MintLeafIcon className="!h-7 !w-7" />}<span className="sr-only">{submitting ? "Publishing…" : "Publish"}</span></button></footer>}
       </section>
     </div>, document.body,
   );
