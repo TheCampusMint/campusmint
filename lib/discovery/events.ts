@@ -4,7 +4,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { insideNearby, listingLocality, safeWebUrl, type Coordinates, type NearbyItem } from "./nearby";
 import { classifyStoredCampusListing, isTexasAmCalendarListing } from "../events/listingQuality";
 import { bryanEvents } from "./bryan";
-import { curatedLocalEvents } from "./curatedLocalEvents";
+import { curatedLocalEvents, supersededCuratedMirror } from "./curatedLocalEvents";
 export function eventItem(row: Record<string, unknown>): NearbyItem {
   const quality = isTexasAmCalendarListing(row) ? classifyStoredCampusListing(row) : null;
   const approved = row.is_campus_mint_system_post === true &&
@@ -26,7 +26,9 @@ export async function nearbyEvents(origin: Coordinates) {
   ]);
   const failed = stored.status === "rejected" || !!stored.value.error || bryan.status === "rejected";
   const rows = stored.status === "fulfilled" && !stored.value.error ? officialFeedPresentation(stored.value.data ?? []).filter(r=>r.latitude != null && r.longitude != null && (!isTexasAmCalendarListing(r) || classifyStoredCampusListing(r).decision === "publish")).map(eventItem) : [];
-  const all = [...rows,...(bryan.status === "fulfilled" ? bryan.value : []), ...curatedLocalEvents(origin)].filter(i=>insideNearby(origin,i));
+  const editorial = curatedLocalEvents(origin);
+  const all = [...editorial, ...rows, ...(bryan.status === "fulfilled" ? bryan.value : [])]
+    .filter(i => insideNearby(origin,i) && !supersededCuratedMirror(i.sourceUrl, i.startsAt, editorial));
   const seen = new Set<string>();
   return { items:all.filter(i=>{const key=JSON.stringify([i.title.toLowerCase().trim(), i.startsAt, i.address.toLowerCase().trim()]);if(seen.has(key))return false;seen.add(key);return true;}).sort((a,b)=>Date.parse(a.startsAt ?? "")-Date.parse(b.startsAt ?? "")), partial:failed };
 }

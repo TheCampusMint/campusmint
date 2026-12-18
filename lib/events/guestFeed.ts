@@ -1,4 +1,4 @@
-import { curatedLocalEvents } from "../discovery/curatedLocalEvents.ts";
+import { brazosCuratedOrigin, curatedLocalEvents } from "../discovery/curatedLocalEvents.ts";
 import { classifyStoredCampusListing, isTexasAmCalendarListing } from "./listingQuality.ts";
 import { eventHTTPS, sharedEventText } from "./publicEventShare.ts";
 export const guestCampus = "tamu";
@@ -59,7 +59,7 @@ export type PublicGuestEvent = NonNullable<ReturnType<typeof publicGuestEvent>> 
 /// physical viewer coordinates are reused to produce this separate projection.
 export function publicGuestLocalEvents(now: number): PublicGuestEvent[] {
   if (!Number.isFinite(now)) return [];
-  return curatedLocalEvents({ latitude: 30.63, longitude: -96.34 }, now).flatMap(row => {
+  return curatedLocalEvents(brazosCuratedOrigin, now).flatMap(row => {
     const sourceUrl = eventHTTPS(row.sourceUrl);
     const startsAt = date(row.startsAt);
     if (!sourceUrl || !startsAt) return [];

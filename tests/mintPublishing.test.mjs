@@ -1,3 +1,4 @@
+import * as catalogSearch from "../lib/events/catalogSearch.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -139,6 +140,7 @@ function routeHarness({ authenticated = true, verified = true, malformedStorage 
     } },
   };
   const bindings = {
+    "@/lib/events/catalogSearch": catalogSearch,
     "@/lib/social/feedCursor": cursors,
     "@/lib/social/webFeedContinuum": continuum,
     "@/lib/social/profileProjection": projection,

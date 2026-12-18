@@ -49,7 +49,7 @@ test("public guest calendar safely downloads exact timing without fabricating an
 
 test("guest local events are static public listings with no user records or media", () => {
   const local = publicGuestLocalEvents(Date.parse("2026-12-18T00:00:00Z"));
-  assert.equal(local.length, 3);
+  assert.equal(local.length, 4);
   assert.ok(local.every(event => event.sourceScope === "local" &&
     /^[a-f\d-]{36}$/i.test(event.id) && event.sourceUrl.startsWith("https://") &&
     !Object.hasOwn(event, "author") && !Object.hasOwn(event, "image")));

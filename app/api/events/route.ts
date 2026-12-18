@@ -1,4 +1,5 @@
 import { catalogSearchLimit, catalogTextFilter, parseCatalogSearch } from "@/lib/events/catalogSearch";
+import { curatedLocalSearch, supersededCuratedMirror } from "@/lib/discovery/curatedLocalEvents";
 import { officialFeedPresentation } from "@/lib/events/officialFeedPresentation";
 import { classifyStoredCampusListing, isTexasAmCalendarListing } from "@/lib/events/listingQuality";
 import { NextResponse } from "next/server";
@@ -55,9 +56,11 @@ export async function GET(request: Request) {
       campus = requestedCampus;
     }
     const accessible = universities[campus].accessibleCampuses;
+    const now = Date.now();
+    const iso = new Date(now).toISOString();
     let query = createSupabaseAdminClient().from("campus_events").select("id,title,brief_description,campus_id,category,timezone,starts_at,ends_at,location_name,address,city,latitude,longitude,organizer,audience,status,is_campus_mint_system_post,author_brand_id,author_user_id,source_kind,distance_from_campus_miles,source_name,source_url,source_event_id,source_updated_at,ingested_at,verified_at,image_url")
       .in("campus_id", accessible).in("status", ["scheduled", "updated"])
-      .or(`ends_at.gt.${new Date().toISOString()},and(ends_at.is.null,starts_at.gt.${new Date().toISOString()})`)
+      .or(`ends_at.gt.${iso},and(ends_at.is.null,starts_at.gt.${iso})`)
        .order("starts_at", { ascending: true }).order("id", { ascending: true });
     if (search) {
       // Use only the same verified public system provenance that supports shared discovery.
@@ -95,7 +98,16 @@ export async function GET(request: Request) {
         source: { sourceTitle: row.source_name, sourceUrl: row.source_url ?? "", sourceType: sourceType(row.source_kind), sourceEventId: row.source_event_id, sourceUpdatedAt: row.source_updated_at, ingestedAt: row.ingested_at, verifiedAt: row.verified_at, officialImageUrl: row.image_url },
       }];
     });
-    return NextResponse.json({ ok: true, events: search ? events.filter(event => search.intent !== "outdoors" || event.venueSetting === "outdoor").slice(0, catalogSearchLimit) : events }, { headers: { "Cache-Control": "private, no-store" } });
+    if (search) {
+      const local = curatedLocalSearch(campus, search, now);
+      const ids = new Set(local.rows.map(event => event.id));
+      const matched = events.filter(event => !ids.has(event.id)
+        && !supersededCuratedMirror(event.source?.sourceUrl, event.eventStartAt, local.nearby)
+        && (search.intent !== "outdoors" || event.venueSetting === "outdoor"));
+      return NextResponse.json({ ok: true, events: [...local.rows, ...matched].slice(0, catalogSearchLimit) },
+        { headers: { "Cache-Control": "private, no-store" } });
+    }
+    return NextResponse.json({ ok: true, events }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return NextResponse.json({ ok: false, message: "Events are temporarily unavailable." }, { status: 503 });
   }
